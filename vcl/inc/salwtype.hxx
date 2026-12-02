@@ -203,10 +203,6 @@ struct SalExtTextInputPosEvent
     }
 };
 
-struct SalInputContextChangeEvent
-{
-};
-
 struct SalSurroundingTextRequestEvent
 {
     OUString        maText;         // Text
@@ -228,8 +224,6 @@ struct SalQueryCharPositionEvent
     bool            mbValid;                // The data is valid or not.
     bool            mbVertical;             // The text is vertical or not.
 };
-
-typedef bool (*SALFRAMEPROC)( vcl::Window* pInst, SalEvent nEvent, const void* pEvent );
 
 enum class SalObjEvent {
     GetFocus           = 1,

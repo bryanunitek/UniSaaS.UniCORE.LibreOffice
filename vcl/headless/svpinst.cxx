@@ -175,14 +175,16 @@ bool SvpSalInstance::CheckTimeout( bool bExecuteTimers )
     return bRet;
 }
 
-SalFrame* SvpSalInstance::CreateChildFrame( SystemParentData* /*pParent*/, SalFrameStyleFlags nStyle )
+SalFrame* SvpSalInstance::CreateChildFrame(vcl::Window* pWindow, const SystemParentData&,
+                                           SalFrameStyleFlags nStyle)
 {
-    return new SvpSalFrame(*this, nullptr, nStyle);
+    return new SvpSalFrame(*this, pWindow, nullptr, nStyle);
 }
 
-SalFrame* SvpSalInstance::CreateFrame( SalFrame* pParent, SalFrameStyleFlags nStyle )
+SalFrame* SvpSalInstance::CreateFrame(vcl::Window* pWindow, SalFrame* pParent,
+                                      SalFrameStyleFlags nStyle)
 {
-    return new SvpSalFrame(*this, pParent, nStyle);
+    return new SvpSalFrame(*this, pWindow, pParent, nStyle);
 }
 
 void SvpSalInstance::DestroyFrame( SalFrame* pFrame )
@@ -265,9 +267,9 @@ SalTimer* SvpSalInstance::CreateSalTimer()
     return new SvpSalTimer( this );
 }
 
-SalSystem* SvpSalInstance::CreateSalSystem()
+std::unique_ptr<SalSystem> SvpSalInstance::CreateSalSystem()
 {
-    return new SvpSalSystem();
+    return std::make_unique<SvpSalSystem>();
 }
 
 std::shared_ptr<SalBitmap> SvpSalInstance::CreateSalBitmap()

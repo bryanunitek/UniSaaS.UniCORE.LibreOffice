@@ -62,18 +62,17 @@ public:
     virtual void ShowNativeMessageBox(const OUString& rTitle, const OUString& rMessage) override;
 };
 
-SalSystem *IosSalInstance::CreateSalSystem()
+std::unique_ptr<SalSystem> IosSalInstance::CreateSalSystem()
 {
-    return new IosSalSystem();
+    return new std::make_unique<IosSalSystem>();
 }
 
 class IosSalFrame : public SvpSalFrame
 {
 public:
-    IosSalFrame(IosSalInstance& rInstance,
-                     SalFrame           *pParent,
-                     SalFrameStyleFlags  nSalFrameStyle)
-        : SvpSalFrame(rInstance, pParent, nSalFrameStyle)
+    IosSalFrame(IosSalInstance& rInstance, vcl::Window* pWindow, SalFrame* pParent,
+                SalFrameStyleFlags nSalFrameStyle)
+        : SvpSalFrame(rInstance, pWindow, pParent, nSalFrameStyle)
     {
         if (pParent == NULL && viewWidth > 1 && viewHeight > 1)
             SetPosSize(0, 0, viewWidth, viewHeight, SAL_FRAME_POSSIZE_WIDTH | SAL_FRAME_POSSIZE_HEIGHT);
@@ -118,15 +117,16 @@ public:
     }
 };
 
-SalFrame *IosSalInstance::CreateChildFrame( SystemParentData* pParent, SalFrameStyleFlags nStyle )
+SalFrame* IosSalInstance::CreateChildFrame(vcl::Window* pWindow, const SystemParentData&,
+                                           SalFrameStyleFlags nStyle)
 {
-    (void)pParent;
-    return new IosSalFrame(*this, NULL, nStyle);
+    return new IosSalFrame(*this, pWindow, nullptr, nStyle);
 }
 
-SalFrame *IosSalInstance::CreateFrame( SalFrame* pParent, SalFrameStyleFlags nStyle )
+SalFrame* IosSalInstance::CreateFrame(vcl::Window* pWindow, SalFrame* pParent,
+                                      SalFrameStyleFlags nStyle)
 {
-    return new IosSalFrame(*this, pParent, nStyle);
+    return new IosSalFrame(*this, pWindow, pParent, nStyle);
 }
 
 SalData::SalData() :

@@ -250,14 +250,13 @@ void Window::dispose()
     {
         OStringBuffer aErrorStr;
         bool        bError = false;
-        vcl::Window*     pTempWin;
 
         if ( mpWindowImpl->mpFirstChild )
         {
             OStringBuffer aTempStr = "Window (" +
                 lcl_createWindowInfo(this) +
                 ") with live children destroyed: ";
-            pTempWin = mpWindowImpl->mpFirstChild;
+            vcl::Window* pTempWin = mpWindowImpl->mpFirstChild;
             while ( pTempWin )
             {
                 aTempStr.append(lcl_createWindowInfo(pTempWin));
@@ -269,7 +268,7 @@ void Window::dispose()
 
         if (mpWindowImpl->mpFrameData != nullptr)
         {
-            pTempWin = mpWindowImpl->mpFrameData->mpFirstOverlap;
+            vcl::Window* pTempWin = mpWindowImpl->mpFrameData->mpFirstOverlap;
             while ( pTempWin )
             {
                 if ( ImplIsRealParentPath( pTempWin ) )
@@ -292,7 +291,7 @@ void Window::dispose()
         }
 
         bError = false;
-        pTempWin = pSVData->maFrameData.mpFirstFrame;
+        vcl::Window* pTempWin = pSVData->maFrameData.mpFirstFrame;
         while ( pTempWin )
         {
             if ( ImplIsRealParentPath( pTempWin ) )
@@ -317,11 +316,11 @@ void Window::dispose()
             OStringBuffer aTempStr = "Window (" +
                 lcl_createWindowInfo(this) +
                 ") with live SystemWindows destroyed: ";
-            pTempWin = mpWindowImpl->mpFirstOverlap;
-            while ( pTempWin )
+            vcl::Window* pWin = mpWindowImpl->mpFirstOverlap;
+            while (pWin)
             {
-                aTempStr.append(lcl_createWindowInfo(pTempWin));
-                pTempWin = pTempWin->mpWindowImpl->mpNext;
+                aTempStr.append(lcl_createWindowInfo(pWin));
+                pWin = pWin->mpWindowImpl->mpNext;
             }
             OSL_FAIL( aTempStr.getStr() );
             Application::Abort(OStringToOUString(aTempStr, RTL_TEXTENCODING_UTF8));
@@ -535,7 +534,7 @@ void Window::dispose()
         }
         if (mpWindowImpl->mpFrame) // otherwise exception during init
         {
-            mpWindowImpl->mpFrame->SetCallback( nullptr, nullptr );
+            mpWindowImpl->mpFrame->SetWindow(nullptr);
             pSVData->mpDefInst->DestroyFrame( mpWindowImpl->mpFrame );
         }
         assert (mpWindowImpl->mpFrameData->mnFocusId == nullptr);
@@ -777,8 +776,6 @@ ImplFrameData::ImplFrameData( vcl::Window *pWindow )
     mpMouseMoveWin     = nullptr;
     mpMouseDownWin     = nullptr;
     mpTrackWin         = nullptr;
-    mxFontCollection   = pSVData->maGDIData.mxScreenFontList;
-    mxFontCache        = pSVData->maGDIData.mxScreenFontCache;
     mnFocusId          = nullptr;
     mnMouseMoveId      = nullptr;
     mnLastMouseX       = -32767;
@@ -1054,9 +1051,10 @@ void Window::ImplInit( vcl::Window* pParent, WinBits nStyle, SystemParentData* p
             pParentFrame = pParent->mpWindowImpl->mpFrame;
         SalFrame* pFrame;
         if ( pSystemParentData )
-            pFrame = pSVData->mpDefInst->CreateChildFrame( pSystemParentData, nFrameStyle | SalFrameStyleFlags::PLUG );
+            pFrame = pSVData->mpDefInst->CreateChildFrame(this, *pSystemParentData,
+                                                          nFrameStyle | SalFrameStyleFlags::PLUG);
         else
-            pFrame = pSVData->mpDefInst->CreateFrame( pParentFrame, nFrameStyle );
+            pFrame = pSVData->mpDefInst->CreateFrame(this, pParentFrame, nFrameStyle);
         if ( !pFrame )
         {
             // do not abort but throw an exception, may be the current thread terminates anyway (plugin-scenario)
@@ -1064,8 +1062,6 @@ void Window::ImplInit( vcl::Window* pParent, WinBits nStyle, SystemParentData* p
                 u"Could not create system window!"_ustr,
                 Reference< XInterface >() );
         }
-
-        pFrame->SetCallback( this, ImplWindowFrameProc );
 
         // set window frame data
         mpWindowImpl->mpFrameData     = new ImplFrameData( this );
@@ -1087,8 +1083,8 @@ void Window::ImplInit( vcl::Window* pParent, WinBits nStyle, SystemParentData* p
     mpWindowImpl->mpRealParent = pRealParent;
 
     // #99318: make sure fontcache and list is available before call to SetSettings
-    mpWindowImpl->mxOutDev->mxFontCollection = mpWindowImpl->mpFrameData->mxFontCollection;
-    mpWindowImpl->mxOutDev->mxFontCache = mpWindowImpl->mpFrameData->mxFontCache;
+    mpWindowImpl->mxOutDev->mxFontCollection = pSVData->maGDIData.mxScreenFontList;
+    mpWindowImpl->mxOutDev->mxFontCache = pSVData->maGDIData.mxScreenFontCache;
 
     if ( mpWindowImpl->mbFrame )
     {
@@ -1369,11 +1365,6 @@ void Window::ImplPointToLogic(vcl::RenderContext const& rRenderContext, vcl::Fon
 {
     Size aSize = rFont.GetFontSize();
 
-    // On macOS the native toolkits express font sizes in Quartz points, which
-    // already are VCL's logical (device independent) pixels; the display
-    // scaling is handled by the window's backing store. Applying the screen DPI
-    // here would scale the text twice, so keep the point size as-is.
-#ifndef MACOSX
     if (aSize.Width())
     {
         aSize.setWidth(aSize.Width() * mpWindowImpl->mpFrameData->mnDPIX);
@@ -1383,7 +1374,6 @@ void Window::ImplPointToLogic(vcl::RenderContext const& rRenderContext, vcl::Fon
     aSize.setHeight(aSize.Height() * mpWindowImpl->mpFrameData->mnDPIY);
     aSize.AdjustHeight(72/2 );
     aSize.setHeight( aSize.Height() / 72 );
-#endif
 
     aSize = rRenderContext.PixelToLogic(aSize);
 
@@ -1395,7 +1385,6 @@ void Window::ImplLogicToPoint(vcl::RenderContext const & rRenderContext, vcl::Fo
     Size aSize = rFont.GetFontSize();
     aSize = rRenderContext.LogicToPixel(aSize);
 
-#ifndef MACOSX
     if (aSize.Width())
     {
         aSize.setWidth( aSize.Width() * 72 );
@@ -1405,7 +1394,6 @@ void Window::ImplLogicToPoint(vcl::RenderContext const & rRenderContext, vcl::Fo
     aSize.setHeight( aSize.Height() * 72 );
     aSize.AdjustHeight(mpWindowImpl->mpFrameData->mnDPIY / 2 );
     aSize.setHeight( aSize.Height() / ( mpWindowImpl->mpFrameData->mnDPIY) );
-#endif
 
     rFont.SetFontSize(aSize);
 }

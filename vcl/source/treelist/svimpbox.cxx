@@ -586,7 +586,6 @@ void SvImpLBox::SetCursor( SvTreeListEntry* pEntry, bool bForceNoSelect )
     if( pEntry &&
         pEntry == m_pCursor &&
         pViewDataNewCur &&
-        pViewDataNewCur->HasFocus() &&
         pViewDataNewCur->IsSelected())
     {
         return;
@@ -602,7 +601,6 @@ void SvImpLBox::SetCursor( SvTreeListEntry* pEntry, bool bForceNoSelect )
     SvTreeListEntry* pOldCursor = m_pCursor;
     if( m_pCursor && pEntry != m_pCursor )
     {
-        m_rView.SetEntryFocus(m_pCursor, false);
         if( m_bSimpleTravel )
             m_rView.Select(m_pCursor, false);
         m_rView.HideFocus();
@@ -610,8 +608,6 @@ void SvImpLBox::SetCursor( SvTreeListEntry* pEntry, bool bForceNoSelect )
     m_pCursor = pEntry;
     if( m_pCursor )
     {
-        if (pViewDataNewCur)
-            pViewDataNewCur->SetFocus( true );
         if(!bForceNoSelect && m_bSimpleTravel && !(m_nFlags & LBoxFlags::DeselectAll) && GetUpdateMode())
         {
             m_rView.Select(m_pCursor);
@@ -800,9 +796,6 @@ SvTreeListEntry* SvImpLBox::MakePointVisible(const Point& rPoint)
             pEntry = m_rView.PrevVisible(m_pCursor);
         else
             pEntry = m_rView.NextVisible(m_pCursor);
-
-        if( pEntry && pEntry != m_pCursor )
-            m_rView.SetEntryFocus(m_pCursor, false);
 
         if( nY < 0 )
             KeyUp( false );
@@ -1780,6 +1773,8 @@ void SvImpLBox::EntryInserted( SvTreeListEntry* pEntry )
     m_aVerSBar->SetRange(Range(0, static_cast<tools::Long>(m_rView.GetVisibleCount()) - 1));
     SyncVerThumb(); // if something was inserted before the thumb
     ShowVerSBar();
+    Size aSize;
+    AdjustScrollBars(aSize);
     ShowCursor( true );
     if (m_pStartEntry != m_rView.First() && (m_nFlags & LBoxFlags::Filling))
         m_rView.PaintImmediately();
@@ -2507,7 +2502,6 @@ void SvImpLBox::GetFocus()
 {
     if( m_pCursor )
     {
-        m_rView.SetEntryFocus(m_pCursor, true);
         ShowCursor( true );
 // auskommentiert wg. deselectall
 //      if( bSimpleTravel && !pView->IsSelected(pCursor) )
@@ -2527,8 +2521,6 @@ void SvImpLBox::GetFocus()
 void SvImpLBox::LoseFocus()
 {
     m_aEditIdle.Stop();
-    if( m_pCursor )
-        m_rView.SetEntryFocus(m_pCursor, false);
     ShowCursor( false );
 
     if( m_nStyle & WB_HIDESELECTION )

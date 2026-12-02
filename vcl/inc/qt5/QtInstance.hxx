@@ -141,7 +141,9 @@ protected:
     virtual OUString getToolkitId() const;
     void notifyDisplayChanged();
 
-    virtual QtFrame* DoCreateFrame(SalFrameStyleFlags nStyle, QtFrame* pParent) = 0;
+    virtual QtFrame* DoCreateFrame(vcl::Window* pWindow, SalFrameStyleFlags nStyle,
+                                   QtFrame* pParent)
+        = 0;
     virtual OUString getRenderingBackendName() const = 0;
 
 public:
@@ -166,8 +168,9 @@ public:
         }
     }
 
-    virtual SalFrame* CreateFrame(SalFrame* pParent, SalFrameStyleFlags nStyle) override;
-    virtual SalFrame* CreateChildFrame(SystemParentData* pParent,
+    virtual SalFrame* CreateFrame(vcl::Window* pWindow, SalFrame* pParent,
+                                  SalFrameStyleFlags nStyle) override;
+    virtual SalFrame* CreateChildFrame(vcl::Window* pWindow, const SystemParentData& rParent,
                                        SalFrameStyleFlags nStyle) override;
     virtual void DestroyFrame(SalFrame* pFrame) override;
 
@@ -178,7 +181,7 @@ public:
     virtual std::unique_ptr<SalMenuItem> CreateMenuItem(const SalItemParams&) override;
 
     virtual SalTimer* CreateSalTimer() override;
-    virtual SalSystem* CreateSalSystem() override;
+    virtual std::unique_ptr<SalSystem> CreateSalSystem() override;
 
     virtual bool DoYield(bool bWait, bool bHandleAllCurrentEvents) override;
     virtual bool AnyInput(VclInputFlags nType) override;
@@ -249,7 +252,7 @@ public:
     static bool isQtWeldingEnabled();
 
 private:
-    QtFrame* CreateFrame(SalFrameStyleFlags nStyle, QtFrame* pParent);
+    QtFrame* CreateFrame(vcl::Window* pWindow, SalFrameStyleFlags nStyle, QtFrame* pParent);
     std::unique_ptr<QApplication> CreateQApplication();
 };
 

@@ -39,11 +39,13 @@ public:
     virtual ~IosSalInstance();
     static IosSalInstance* getInstance();
 
-    SalSystem* CreateSalSystem() override;
+    std::unique_ptr<SalSystem> CreateSalSystem() override;
 
     void GetWorkArea(AbsoluteScreenPixelRectangle& rRect);
-    SalFrame* CreateFrame(SalFrame* pParent, SalFrameStyleFlags nStyle) override;
-    SalFrame* CreateChildFrame(SystemParentData* pParent, SalFrameStyleFlags nStyle) override;
+    SalFrame* CreateFrame(vcl::Window* pWindow, SalFrame* pParent,
+                          SalFrameStyleFlags nStyle) override;
+    SalFrame* CreateChildFrame(vcl::Window* pWindow, const SystemParentData& rParent,
+                               SalFrameStyleFlags nStyle) override;
 };
 
 class SalData

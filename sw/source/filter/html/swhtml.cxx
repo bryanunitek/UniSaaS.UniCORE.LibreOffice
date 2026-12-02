@@ -374,7 +374,7 @@ SwHTMLParser::SwHTMLParser( SwDoc* pD, SwPaM& rCursor, SvStream& rIn,
     m_bOldIsHTMLMode = m_xDoc->getIDocumentSettingAccess().get(DocumentSettingId::HTML_MODE);
     m_xDoc->getIDocumentSettingAccess().set(DocumentSettingId::HTML_MODE, true);
 
-    m_pCSS1Parser.reset(new SwCSS1Parser(m_xDoc.get(), *this, m_aFontHeights, m_sBaseURL, IsNewDoc()));
+    m_pCSS1Parser.reset(new SwCSS1Parser(m_xDoc.get(), this, m_aFontHeights, m_sBaseURL, IsNewDoc()));
     if (!bFuzzing)
         m_pCSS1Parser->SetIgnoreFontFamily( officecfg::Office::Common::Filter::HTML::Import::FontSetting::get() );
 
@@ -1329,11 +1329,7 @@ void SwHTMLParser::NextToken( HtmlTokenId nToken )
         if (!m_bBodySeen)
         {
             m_bBodySeen = true;
-            if( !m_aStyleSource.isEmpty() )
-            {
-                m_pCSS1Parser->ParseStyleSheet( m_aStyleSource );
-                m_aStyleSource.clear();
-            }
+            ParseStyleSource();
             if( IsNewDoc() )
             {
                 InsertBodyOptions();

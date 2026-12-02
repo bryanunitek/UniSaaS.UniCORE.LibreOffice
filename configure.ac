@@ -644,8 +644,13 @@ cd $BUILDDIR
 git_date=`git -C $SRC_ROOT log -1 --pretty=format:"%cd" --date=format:'%Y' 2>/dev/null`
 LIBO_THIS_YEAR=${git_date:-2026}
 AC_DEFINE_UNQUOTED(LIBO_THIS_YEAR,$LIBO_THIS_YEAR)
-# commit-time in unix epoch timestamp format in prep for reproducible builds
-SOURCE_DATE_EPOCH=`git -C $SRC_ROOT log -1 --pretty=%ct 2>/dev/null`
+if test -f $SRC_ROOT/sources.ver; then
+    # tarball creation time in unix epoch timestamp format in prep for reproducible builds
+    SOURCE_DATE_EPOCH=`stat -c %Y $SRC_ROOT/sources.ver`
+else
+    # commit-time in unix epoch timestamp format in prep for reproducible builds
+    SOURCE_DATE_EPOCH=`git -C $SRC_ROOT log -1 --pretty=%ct 2>/dev/null`
+fi
 AC_SUBST(SOURCE_DATE_EPOCH)
 
 x_Cygwin=[\#]
@@ -11522,7 +11527,7 @@ dnl ===================================================================
 dnl Check for system mdds
 dnl ===================================================================
 MDDS_CFLAGS_internal="-I${WORKDIR}/UnpackedTarball/mdds/include"
-libo_CHECK_SYSTEM_MODULE([mdds],[MDDS],[mdds-4.0 >= 4.0.0])
+libo_CHECK_SYSTEM_MODULE([mdds],[MDDS],[mdds-3.0 >= 3.0.0])
 
 dnl ===================================================================
 dnl Check for system dragonbox
@@ -11870,7 +11875,7 @@ fi
 dnl ===================================================================
 dnl Orcus
 dnl ===================================================================
-libo_CHECK_SYSTEM_MODULE([orcus],[ORCUS],[liborcus-0.22 >= 0.22.0])
+libo_CHECK_SYSTEM_MODULE([orcus],[ORCUS],[liborcus-0.21 >= 0.21.0])
 
 dnl FIXME by renaming SYSTEM_LIBORCUS to SYSTEM_ORCUS in the build system world
 SYSTEM_LIBORCUS=$SYSTEM_ORCUS
