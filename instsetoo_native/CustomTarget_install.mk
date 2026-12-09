@@ -50,7 +50,7 @@ export instsetoo_OUT := $(WORKDIR)/installation
 export LOCAL_OUT := $(instsetoo_OUT)
 export LOCAL_COMMON_OUT := $(instsetoo_OUT)
 
-ifeq (WNT,$(OS))
+ifneq ($(filter WNT MACOSX,$(OS)),)
 instsetoo_installer_langs := $(subst $(WHITESPACE),$(COMMA),$(strip en-US $(filter-out en-US,$(gb_WITH_LANG))))
 else
 instsetoo_installer_langs := en-US
@@ -68,9 +68,9 @@ else
 instsetoo_installer_targets := $(foreach pkgformat,$(PKGFORMAT),\
         openoffice‧$(instsetoo_installer_langs)‧‧‧$(pkgformat)‧$(if $(filter-out archive,$(pkgformat)),strip,nostrip) \
         $(if $(filter ODK,$(BUILD_TYPE)),sdkoo‧en-US‧_SDK‧‧$(pkgformat)‧nostrip) \
-        $(if $(and $(filter HELP,$(BUILD_TYPE)),$(filter-out MACOSX,$(OS))), \
+        $(if $(filter HELP,$(BUILD_TYPE)), \
             $(foreach lang,$(gb_HELP_LANGS),ooohelppack‧$(lang)‧‧-helppack‧$(pkgformat)‧nostrip)) \
-        $(if $(filter-out WNT,$(OS)), \
+        $(if $(filter-out WNT MACOSX,$(OS)), \
             $(foreach lang,$(filter-out en-US,$(gb_WITH_LANG)),ooolangpack‧$(lang)‧‧-languagepack‧$(pkgformat)‧nostrip)))
 endif
 
@@ -122,7 +122,7 @@ $(instsetoo_installer_targets): $(SRCDIR)/solenv/bin/make_installer.pl \
                 bin/find-requires-x11.sh) \
         ,instsetoo_msi_templates) \
         $(call gb_Postprocess_get_target,AllModulesButInstsetNative) \
-        | instsetoo_wipe $(call gb_Helper_optional,PYTHON,python_compileall) $(if $(filter msi,$(PKGFORMAT)),$(gb_Make_JobLimiter))
+        | instsetoo_wipe $(call gb_Helper_optional,PYTHON,$(if $(CROSS_COMPILING),,python_compileall)) $(if $(filter msi,$(PKGFORMAT)),$(gb_Make_JobLimiter))
 	$(call gb_Output_announce,$(if $(filter en-US$(COMMA)%,$(instsetoo_installer_langs)),$(subst $(instsetoo_installer_langs),multilang,$@),$@),$(true),INS,1)
 	$(if $(filter %msi‧nostrip,$@),$(gb_Make_JobLimiter) grab)
 	$(call gb_Trace_StartRange,$@,INSTALLER)
