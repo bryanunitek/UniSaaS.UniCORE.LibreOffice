@@ -11,10 +11,13 @@
 
 #include <string.h>
 
+#include <new>
+
 #include <com/sun/star/uno/Reference.hxx>
 #include <com/sun/star/xml/sax/XDocumentHandler.hpp>
 #include <com/sun/star/xml/sax/XAttributeList.hpp>
 #include <comphelper/attributelist.hxx>
+#include <o3tl/safeint.hxx>
 #include <xmloff/xmlimp.hxx>
 
 namespace writerperfect
@@ -133,7 +136,7 @@ void DocumentHandler::startElement(const char* psName,
         {
             size_t keyLength = strlen(i.key());
             OUString sName(i.key(), keyLength, RTL_TEXTENCODING_UTF8);
-            OUString sValue(i()->getStr().cstr(), i()->getStr().len(), RTL_TEXTENCODING_UTF8);
+            OUString sValue(i()->getStr().cstr(), i()->getStr().size(), RTL_TEXTENCODING_UTF8);
 
             // libodfgen xml-encodes some attribute's value, so check if the value is encoded or not
             for (int j = 0; j < 9; ++j)
@@ -148,10 +151,9 @@ void DocumentHandler::startElement(const char* psName,
                     && strncmp(i.key(), listEncoded[j], keyLength) == 0)
                 {
                     librevenge::RVNGString decodedValue("");
-                    unescapeXML(i()->getStr().cstr(),
-                                static_cast<unsigned long>(i()->getStr().len()), decodedValue);
+                    unescapeXML(i()->getStr().cstr(), i()->getStr().size(), decodedValue);
                     sValue
-                        = OUString(decodedValue.cstr(), decodedValue.len(), RTL_TEXTENCODING_UTF8);
+                        = OUString(decodedValue.cstr(), decodedValue.size(), RTL_TEXTENCODING_UTF8);
                     break;
                 }
             }
@@ -171,7 +173,10 @@ void DocumentHandler::endElement(const char* psName)
 
 void DocumentHandler::characters(const librevenge::RVNGString& sCharacters)
 {
-    OUString sCharU16(sCharacters.cstr(), strlen(sCharacters.cstr()), RTL_TEXTENCODING_UTF8);
+    const size_t nLength = strlen(sCharacters.cstr());
+    if (nLength > o3tl::make_unsigned(SAL_MAX_INT32))
+        throw std::bad_alloc();
+    OUString sCharU16(sCharacters.cstr(), nLength, RTL_TEXTENCODING_UTF8);
     mxHandler->characters(sCharU16);
 }
 }

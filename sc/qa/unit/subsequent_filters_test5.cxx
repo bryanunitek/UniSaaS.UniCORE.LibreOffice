@@ -16,6 +16,7 @@
 #include <dbdocfun.hxx>
 #include <docsh.hxx>
 #include <document.hxx>
+#include <fillinfo.hxx>
 #include <formulacell.hxx>
 #include <sc.hrc>
 #include <sortparam.hxx>
@@ -23,6 +24,7 @@
 #include <types.hxx>
 #include <undomanager.hxx>
 
+#include <editeng/brushitem.hxx>
 #include <sfx2/dispatch.hxx>
 #include <sfx2/viewfrm.hxx>
 
@@ -215,7 +217,8 @@ CPPUNIT_TEST_FIXTURE(ScFiltersTest5, testSpillOperatorXlsxRoundTrip)
     // functions, and still does after a save and reload.
     createScDoc("xlsx/SimpleSpillOperatorFixture.xlsx");
 
-    auto checkSpillFormulas = [this]() {
+    auto checkSpillFormulas = [this]()
+    {
         ScDocument* pDocument = getScDoc();
         CPPUNIT_ASSERT_EQUAL(u"=B2#"_ustr, pDocument->GetFormula(2, 1, 0));
         CPPUNIT_ASSERT_EQUAL(u"=UNIQUE(B2#)"_ustr, pDocument->GetFormula(3, 1, 0));
@@ -233,7 +236,8 @@ CPPUNIT_TEST_FIXTURE(ScFiltersTest5, testSpillOperatorOdsRoundTrip)
     // its own and inside other functions.
     createScDoc("xlsx/SimpleSpillOperatorFixture.xlsx");
 
-    auto checkSpillFormulas = [this]() {
+    auto checkSpillFormulas = [this]()
+    {
         ScDocument* pDocument = getScDoc();
         CPPUNIT_ASSERT_EQUAL(u"=B2#"_ustr, pDocument->GetFormula(2, 1, 0));
         CPPUNIT_ASSERT_EQUAL(u"=UNIQUE(B2#)"_ustr, pDocument->GetFormula(3, 1, 0));
@@ -316,7 +320,8 @@ CPPUNIT_TEST_FIXTURE(ScFiltersTest5, testArrayFormulasStaticRoundTrip)
     // Static array formulas in a legacy ODS file round-trip with
     // every value-check still TRUE.
 
-    auto checkSheet = [](ScDocument* pDoc) {
+    auto checkSheet = [](ScDocument* pDoc)
+    {
         // B1 = AND(C4:C52) summarises 49 per-row equality checks.
         CPPUNIT_ASSERT_EQUAL(u"TRUE"_ustr, pDoc->GetString(ScAddress(1, 0, 0)));
         for (SCROW nRow = 3; nRow <= 51; ++nRow)
@@ -733,6 +738,34 @@ CPPUNIT_TEST_FIXTURE(ScFiltersTest5, testODFValidityErrorActionSetsLoadFlag)
 {
     createScDoc("fods/validity-error-action.fods");
     CPPUNIT_ASSERT(getScDocShell()->GetMacroCallsSeenWhileLoading());
+}
+
+CPPUNIT_TEST_FIXTURE(ScFiltersTest5, testOverlappingCellStylesPaintEveryRow)
+{
+    // The file styles cells of A1:A13 more than once, with eight fills whose row ranges overlap.
+    // Each row of A1:A13 has at least one of them.
+    createScDoc("xlsx/overlapping-cell-styles.xlsx");
+    ScDocument* pDoc = getScDoc();
+
+    // The painted rows end inside the overlapping ranges.
+    ScTableInfo aTabInfo(0, 8, false);
+    pDoc->FillInfo(aTabInfo, 0, 0, 0, 8, 0, 1, 1, false, false);
+
+    for (SCROW nRow = 0; nRow <= 8; ++nRow)
+    {
+        const SvxBrushItem* pBrush = static_cast<const SvxBrushItem*>(
+            aTabInfo.mpRowInfo[nRow + 1].cellInfo(0).maBackground.getItem());
+        CPPUNIT_ASSERT(pBrush);
+        CPPUNIT_ASSERT_MESSAGE(
+            OString("row " + OString::number(nRow + 1) + " paints a fill").getStr(),
+            !pBrush->GetColor().IsTransparent());
+    }
+    for (SCROW nRow = 0; nRow <= 12; ++nRow)
+    {
+        const SvxBrushItem& rBrush = pDoc->GetPattern(0, nRow, 0)->GetItem(ATTR_BACKGROUND);
+        CPPUNIT_ASSERT_MESSAGE(OString("A" + OString::number(nRow + 1) + " has a fill").getStr(),
+                               !rBrush.GetColor().IsTransparent());
+    }
 }
 
 CPPUNIT_PLUGIN_IMPLEMENT();

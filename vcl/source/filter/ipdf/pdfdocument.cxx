@@ -13,6 +13,7 @@
 #include <map>
 #include <memory>
 #include <ranges>
+#include <set>
 #include <vector>
 
 #include <com/sun/star/uno/Sequence.hxx>
@@ -1128,7 +1129,13 @@ bool PDFDocument::Tokenize(SvStream& rStream, TokenizeMode eMode,
 
                 if (pObject && pObjectKey && pObjectKey->GetValue() == "Type"
                     && pNameElement->GetValue() == "ObjStm")
-                    pObjectStream = pObject;
+                {
+                    if (eMode == TokenizeMode::STORED_OBJECT)
+                        SAL_WARN("vcl.filter", "PDFDocument::Tokenize: object stream inside an "
+                                               "object stream is unsupported");
+                    else
+                        pObjectStream = pObject;
+                }
                 else
                     pObjectKey = pNameElement;
 
@@ -1215,7 +1222,8 @@ bool PDFDocument::Tokenize(SvStream& rStream, TokenizeMode eMode,
                             pObject = new PDFObjectElement(*this, pObjectNumber->GetValue(),
                                                            pGenerationNumber->GetValue());
                             rElements.push_back(std::unique_ptr<PDFElement>(pObject));
-                            m_aOffsetObjects[pObjectNumber->GetLocation()] = pObject;
+                            if (eMode != TokenizeMode::STORED_OBJECT)
+                                m_aOffsetObjects[pObjectNumber->GetLocation()] = pObject;
                             m_aIDObjects[pObjectNumber->GetValue()] = pObject;
                             bInObject = true;
                         }
@@ -1235,7 +1243,7 @@ bool PDFDocument::Tokenize(SvStream& rStream, TokenizeMode eMode,
                     else if (aKeyword == "stream")
                     {
                         // Look up the length of the stream from the parent object's dictionary.
-                        size_t nLength = 0;
+                        double fLength = 0;
                         for (size_t nElement = 0; nElement < rElements.size(); ++nElement)
                         {
                             // Iterate in reverse order.
@@ -1250,7 +1258,7 @@ bool PDFDocument::Tokenize(SvStream& rStream, TokenizeMode eMode,
                             if (pReference)
                             {
                                 // Length is provided as a reference.
-                                nLength = pReference->LookupNumber(rStream);
+                                fLength = pReference->LookupNumber(rStream);
                                 break;
                             }
 
@@ -1258,7 +1266,7 @@ bool PDFDocument::Tokenize(SvStream& rStream, TokenizeMode eMode,
                             if (pNumber)
                             {
                                 // Length is provided directly.
-                                nLength = pNumber->GetValue();
+                                fLength = pNumber->GetValue();
                                 break;
                             }
 
@@ -1269,7 +1277,13 @@ bool PDFDocument::Tokenize(SvStream& rStream, TokenizeMode eMode,
                         }
 
                         PDFDocument::SkipEndOfLine(rStream);
-                        auto pStreamElement = new PDFStreamElement(nLength);
+                        if (!(fLength >= 0 && fLength <= rStream.remainingSize()))
+                        {
+                            SAL_WARN("vcl.filter", "PDFDocument::Tokenize: stream length "
+                                                       << fLength << " is out of range");
+                            return false;
+                        }
+                        auto pStreamElement = new PDFStreamElement(fLength);
                         if (pObject)
                             pObject->SetStream(pStreamElement);
                         rElements.push_back(std::unique_ptr<PDFElement>(pStreamElement));
@@ -1424,8 +1438,14 @@ bool PDFDocument::Read(SvStream& rStream)
         SAL_WARN("vcl.filter", "PDFDocument::Read: found no xref start offset");
         return false;
     }
+    std::set<size_t> aXRefOffsets;
     while (true)
     {
+        if (!aXRefOffsets.insert(nStartXRef).second)
+        {
+            SAL_WARN("vcl.filter", "PDFDocument::Read: xref at " << nStartXRef << " read twice");
+            break;
+        }
         rStream.Seek(nStartXRef);
         OString aKeyword = ReadKeyword(rStream);
         if (aKeyword.isEmpty())
@@ -1730,8 +1750,21 @@ void PDFDocument::ReadXRefStream(SvStream& rStream)
             SAL_WARN("vcl.filter", "PDFDocument::ReadXRefStream: W contains non-number");
             return;
         }
-        aW[i] = pI->GetValue();
+        // a field is at most as wide as the size_t it is read into
+        const double fWidth = pI->GetValue();
+        if (!(fWidth >= 0 && fWidth <= sizeof(size_t)))
+        {
+            SAL_WARN("vcl.filter", "PDFDocument::ReadXRefStream: W has invalid width " << fWidth);
+            return;
+        }
+        aW[i] = fWidth;
         nLineLength += aW[i];
+    }
+
+    if (nLineLength == 0)
+    {
+        SAL_WARN("vcl.filter", "PDFDocument::ReadXRefStream: W has only zero widths");
+        return;
     }
 
     if (nPredictor > 1 && nLineLength - nPredictorBytes != nColumns)
@@ -1755,7 +1788,12 @@ void PDFDocument::ReadXRefStream(SvStream& rStream)
         {
             size_t nIndex = nFirstObject + nEntry;
 
-            aStream.ReadBytes(aOrigLine.data(), aOrigLine.size());
+            if (aStream.ReadBytes(aOrigLine.data(), aOrigLine.size()) != aOrigLine.size())
+            {
+                SAL_WARN("vcl.filter",
+                         "PDFDocument::ReadXRefStream: stream ends before object #" << nIndex);
+                return;
+            }
             if (nPredictor > 1 && aOrigLine[0] + 10 != nPredictor)
             {
                 SAL_WARN("vcl.filter", "PDFDocument::ReadXRefStream: in-stream predictor is "
@@ -2669,20 +2707,20 @@ void PDFObjectElement::ParseStoredObjects()
                      "PDFObjectElement::ParseStoredObjects: failed to read byte offset");
             return;
         }
-        aOffsets.push_back(pFirst->GetValue() + aByteOffset.GetValue());
+        const double fOffset = pFirst->GetValue() + aByteOffset.GetValue();
+        const size_t nMinOffset = aOffsets.empty() ? 0 : aOffsets.back();
+        if (!(fOffset >= nMinOffset && fOffset <= nLength))
+        {
+            SAL_WARN("vcl.filter",
+                     "PDFObjectElement::ParseStoredObjects: offset " << fOffset << " out of range");
+            return;
+        }
+        aOffsets.push_back(fOffset);
 
         if (aOffsets.size() > 1)
             aLengths.push_back(aOffsets.back() - aOffsets[aOffsets.size() - 2]);
         if (nObject + 1 == nN)
-        {
-            if (aOffsets.back() > nLength)
-            {
-                SAL_WARN("vcl.filter",
-                         "PDFObjectElement::ParseStoredObjects: offset beyond stream length");
-                return;
-            }
             aLengths.push_back(nLength - aOffsets.back());
-        }
 
         PDFDocument::SkipWhitespace(aStream);
     }
@@ -3150,6 +3188,11 @@ size_t PDFObjectParser::parse(PDFElement* pParsingElement, size_t nStartIndex, i
                 }
                 // Nested dictionary.
                 const size_t nNextElementIndex = parse(pCurrentDictionary, i, nCurrentDepth + 1);
+                if (nNextElementIndex == 0)
+                {
+                    SAL_WARN("vcl.filter", "PDFObjectParser::parse: dictionary is not closed");
+                    break;
+                }
                 i = std::max(i, nNextElementIndex - 1);
             }
         }
@@ -3256,6 +3299,11 @@ size_t PDFObjectParser::parse(PDFElement* pParsingElement, size_t nStartIndex, i
                 }
 
                 const size_t nNextElementIndex = parse(pCurrentArray, i, nCurrentDepth + 1);
+                if (nNextElementIndex == 0)
+                {
+                    SAL_WARN("vcl.filter", "PDFObjectParser::parse: array is not closed");
+                    break;
+                }
 
                 // ensure we go forwards and not endlessly loop
                 i = std::max(i, nNextElementIndex - 1);

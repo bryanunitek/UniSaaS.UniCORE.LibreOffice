@@ -73,8 +73,11 @@ static bool ImportPDF(SvStream& rStream, SdDrawDocument& rDocument,
                       = nullptr,
                       const OUString& rPassword = OUString())
 {
+    // A Draw document counts its pages in a sal_uInt16. Each slide takes a slide page and a notes
+    // page, and the handout page and the canvas page with its notes page take the rest.
+    constexpr size_t nMaxSlides = SAL_MAX_UINT16 / 2 - 1;
     std::vector<vcl::PDFGraphicResult> aGraphics;
-    if (vcl::ImportPDFUnloaded(rStream, aGraphics, xInteractionHandler, rPassword) == 0)
+    if (vcl::ImportPDFUnloaded(rStream, aGraphics, xInteractionHandler, rPassword, nMaxSlides) == 0)
         return false;
 
     bool bWasLocked = rDocument.isLocked();
@@ -339,7 +342,7 @@ static bool ImportPDF(SvStream& rStream, SdDrawDocument& rDocument,
 
         // Resolve reply parent links now that every (non-state-change) annotation on this page
         // has been created and its GetId() is known.
-        for (auto const & [ xChild, nParentPdfiumIndex ] : aAnnotToParent)
+        for (auto const& [xChild, nParentPdfiumIndex] : aAnnotToParent)
         {
             auto it = aPdfiumIndexToAnnot.find(nParentPdfiumIndex);
             if (it != aPdfiumIndexToAnnot.end())
@@ -361,15 +364,14 @@ static bool ImportPDF(SvStream& rStream, SdDrawDocument& rDocument,
             if (rSlot.maState.isEmpty() || rSlot.maDateTime < rStateChange.maDateTime)
                 rSlot = { rStateChange.maDateTime, rStateChange.maState };
         }
-        for (auto const & [ nTarget, rPerUser ] : aLatestPerUser)
+        for (auto const& [nTarget, rPerUser] : aLatestPerUser)
         {
             auto it = aPdfiumIndexToAnnot.find(nTarget);
             if (it == aPdfiumIndexToAnnot.end())
                 continue;
             const bool bAnyCompleted
-                = std::any_of(rPerUser.begin(), rPerUser.end(), [](auto const& rEntry) {
-                      return rEntry.second.maState == u"Completed";
-                  });
+                = std::any_of(rPerUser.begin(), rPerUser.end(), [](auto const& rEntry)
+                              { return rEntry.second.maState == u"Completed"; });
             if (bAnyCompleted)
                 it->second->SetResolved(true);
         }
@@ -416,10 +418,12 @@ extern "C" SAL_DLLPUBLIC_EXPORT bool TestFODGExportPDF(SvStream& rStream)
         bResetEnvVar = true;
         osl_setEnvironment(OUString("LO_IMPORT_USE_PDFIUM").pData, OUString("1").pData);
     }
-    comphelper::ScopeGuard aPDFiumEnvVarGuard([&]() {
-        if (bResetEnvVar)
-            osl_clearEnvironment(OUString("LO_IMPORT_USE_PDFIUM").pData);
-    });
+    comphelper::ScopeGuard aPDFiumEnvVarGuard(
+        [&]()
+        {
+            if (bResetEnvVar)
+                osl_clearEnvironment(OUString("LO_IMPORT_USE_PDFIUM").pData);
+        });
 
     const uno::Reference<uno::XComponentContext>& xContext(
         comphelper::getProcessComponentContext());

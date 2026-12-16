@@ -293,6 +293,10 @@ namespace frm
 
                 if (!isFormURLAllowed(aURL.Complete, xModel))
                     return;
+                auto const shell = SfxObjectShell::GetShellFromComponent(xModel);
+                if (shell != nullptr && shell->LinkUpdatesRefused()) {
+                    return;
+                }
 
                 bool bDispatchUrlInternal = false;
                 xSet->getPropertyValue(PROPERTY_DISPATCHURLINTERNAL) >>= bDispatchUrlInternal;
@@ -392,6 +396,12 @@ namespace frm
 
             if ( xSubmission.is() )
             {
+                SfxObjectShell const * shell
+                    = SfxObjectShell::GetShellFromComponent(getXModel(getModel()));
+                if (shell != nullptr && shell->LinkUpdatesRefused()) {
+                    return;
+                }
+
                 if ( !_rxHandler.is() )
                     xSubmission->submit();
                 else

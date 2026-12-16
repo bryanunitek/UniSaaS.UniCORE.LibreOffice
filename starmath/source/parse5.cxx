@@ -2026,8 +2026,7 @@ std::unique_ptr<SmNode> SmParser5::DoOper()
                 m_aCurToken.aText = u"lim sup"_ustr;
             else if (eType == TLIMINF && m_aCurToken.aText == u"liminf"_ustr)
                 m_aCurToken.aText = u"lim inf"_ustr;
-            else if (eType == TLIMSUP
-                     && m_aCurToken.aText == u"𞤳𞤫𞥅𞤪𞤼𞤮𞥅𞤱"_ustr)
+            else if (eType == TLIMSUP && m_aCurToken.aText == u"𞤳𞤫𞥅𞤪𞤼𞤮𞥅𞤱"_ustr)
                 m_aCurToken.aText = u"𞤳𞤫𞥅𞤪 𞤼𞤮𞥅𞤱"_ustr;
             else if (eType == TLIMINF && m_aCurToken.aText == u"𞤳𞤫𞥅𞤪𞤤𞤫𞤧"_ustr)
                 m_aCurToken.aText = u"𞤳𞤫𞥅𞤪 𞤤𞤫𞤧"_ustr;
@@ -2748,6 +2747,9 @@ std::unique_ptr<SmStructureNode> SmParser5::DoMatrix()
             aExprArr.pop_back();
         aExprArr.emplace_back(std::move(xENode));
     }
+
+    if (nCol > SAL_MAX_UINT16 || nRow > SAL_MAX_UINT16)
+        throw std::range_error("matrix limit");
 
     xMNode->SetSubNodes(buildNodeArray(aExprArr));
     xMNode->SetRowCol(static_cast<sal_uInt16>(nRow), static_cast<sal_uInt16>(nCol));

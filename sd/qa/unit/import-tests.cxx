@@ -37,6 +37,7 @@
 #include <com/sun/star/drawing/ConnectorType.hpp>
 #include <com/sun/star/drawing/RectanglePoint.hpp>
 
+#include <sdpdffilter.hxx>
 #include <stlpool.hxx>
 
 #include <animations/animationnodehelper.hxx>
@@ -177,7 +178,8 @@ CPPUNIT_TEST_FIXTURE(SdImportTest, testTdf173410)
     const SdrPage* pPage = GetPage(1);
     CPPUNIT_ASSERT(pPage);
 
-    auto getFill = [](const sdr::table::SdrTableObj* pTableObj, sal_Int32 nCol, sal_Int32 nRow) {
+    auto getFill = [](const sdr::table::SdrTableObj* pTableObj, sal_Int32 nCol, sal_Int32 nRow)
+    {
         uno::Reference<table::XCellRange> xTable(pTableObj->getTable(), uno::UNO_QUERY_THROW);
         uno::Reference<beans::XPropertySet> xCell(xTable->getCellByPosition(nCol, nRow),
                                                   uno::UNO_QUERY_THROW);
@@ -547,10 +549,12 @@ CPPUNIT_TEST_FIXTURE(SdImportTest, testTdf148965)
     OUString sUIConfigString = aOptions.GetLanguageTag().getBcp47();
     aOptions.SetUILocaleConfigString(u"hu-HU"_ustr);
     aOptions.Commit();
-    comphelper::ScopeGuard g([&aOptions, &sUIConfigString] {
-        aOptions.SetUILocaleConfigString(sUIConfigString);
-        aOptions.Commit();
-    });
+    comphelper::ScopeGuard g(
+        [&aOptions, &sUIConfigString]
+        {
+            aOptions.SetUILocaleConfigString(sUIConfigString);
+            aOptions.Commit();
+        });
 
     createSdImpressDoc("pptx/tdf148965.pptx");
 
@@ -973,9 +977,9 @@ CPPUNIT_TEST_FIXTURE(SdImportTest, testN759180)
     CPPUNIT_ASSERT_EQUAL_MESSAGE("Para bottom spacing is wrong!", static_cast<sal_uInt16>(0),
                                  pULSpace->GetLower());
     aEdit.GetCharAttribs(1, rLst);
-    auto it = std::find_if(rLst.rbegin(), rLst.rend(), [](const EECharAttrib& rCharAttr) {
-        return dynamic_cast<const SvxFontHeightItem*>(rCharAttr.pAttr) != nullptr;
-    });
+    auto it = std::find_if(
+        rLst.rbegin(), rLst.rend(), [](const EECharAttrib& rCharAttr)
+        { return dynamic_cast<const SvxFontHeightItem*>(rCharAttr.pAttr) != nullptr; });
     if (it != rLst.rend())
     {
         const SvxFontHeightItem* pFontHeight = dynamic_cast<const SvxFontHeightItem*>((*it).pAttr);
@@ -1073,11 +1077,13 @@ CPPUNIT_TEST_FIXTURE(SdImportTest, testN828390_3)
     const EditTextObject& aEdit = pTxtObj->GetOutlinerParaObject()->GetTextObject();
     std::vector<EECharAttrib> rLst;
     aEdit.GetCharAttribs(1, rLst);
-    bool bPassed = std::none_of(rLst.rbegin(), rLst.rend(), [](const EECharAttrib& rCharAttr) {
-        const SvxEscapementItem* pFontEscapement
-            = dynamic_cast<const SvxEscapementItem*>(rCharAttr.pAttr);
-        return pFontEscapement && (pFontEscapement->GetEsc() != 0);
-    });
+    bool bPassed = std::none_of(rLst.rbegin(), rLst.rend(),
+                                [](const EECharAttrib& rCharAttr)
+                                {
+                                    const SvxEscapementItem* pFontEscapement
+                                        = dynamic_cast<const SvxEscapementItem*>(rCharAttr.pAttr);
+                                    return pFontEscapement && (pFontEscapement->GetEsc() != 0);
+                                });
     CPPUNIT_ASSERT_MESSAGE("CharEscapment not imported properly", bPassed);
 }
 
@@ -1178,6 +1184,17 @@ CPPUNIT_TEST_FIXTURE(SdImportTest, testDrawObjectLinkDeferred)
     CPPUNIT_ASSERT_MESSAGE("OLE placeholder should exist after import", pOleObj);
     CPPUNIT_ASSERT_MESSAGE("OLE link should be deferred, not created during import",
                            pOleObj->HasDeferredLink());
+}
+
+CPPUNIT_TEST_FIXTURE(SdImportTest, testPDFImportTooManyPages)
+{
+    auto pPdfium = vcl::pdf::PDFiumLibrary::get();
+    if (!pPdfium)
+        return;
+
+    // The pdf declares 65665 pages, more than a Draw document can hold, so the import fails.
+    SvFileStream aFileStream(createFileURL(u"pdf/too-many-pages.pdf"), StreamMode::READ);
+    CPPUNIT_ASSERT(!TestFODGExportPDF(aFileStream));
 }
 
 CPPUNIT_TEST_FIXTURE(SdImportTest, testDrawImageRemoteNotFetched)

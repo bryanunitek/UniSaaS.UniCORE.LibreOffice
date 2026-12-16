@@ -647,18 +647,16 @@ void SfxObjectShell::ExecFile_Impl(SfxRequest& rReq)
                 }
 
                 // Async, all code before return has to go into the callback.
-                SignDocumentContent(pDialogParent, [this, pDialogParent](bool bSigned) {
-                    AfterSignContent(bSigned, pDialogParent);
-                });
+                SignDocumentContent(pDialogParent, [this, pDialogParent](bool bSigned)
+                                    { AfterSignContent(bSigned, pDialogParent); });
                 return;
             }
         }
         else
         {
             // Async, all code before return has to go into the callback.
-            SignScriptingContent(pDialogParent, [this, pDialogParent](bool bSigned) {
-                AfterSignContent(bSigned, pDialogParent);
-            });
+            SignScriptingContent(pDialogParent, [this, pDialogParent](bool bSigned)
+                                 { AfterSignContent(bSigned, pDialogParent); });
             return;
         }
 
@@ -759,8 +757,9 @@ void SfxObjectShell::ExecFile_Impl(SfxRequest& rReq)
                 // add its own statistics page
                 std::shared_ptr<SfxDocumentInfoDialog> xDlg(
                     CreateDocumentInfoDialog(rReq.GetFrameWeld(), aSet));
-                auto aFunc = [this, xDlg, xCmisDoc, nFileSize](sal_Int32 nResult,
-                                                               SfxRequest& rRequest) {
+                auto aFunc
+                    = [this, xDlg, xCmisDoc, nFileSize](sal_Int32 nResult, SfxRequest& rRequest)
+                {
                     if (RET_OK == nResult)
                     {
                         const SfxDocumentInfoItem* pDocInfoItem
@@ -792,9 +791,9 @@ void SfxObjectShell::ExecFile_Impl(SfxRequest& rReq)
                 if (!rReq.IsSynchronCall())
                 {
                     std::shared_ptr<SfxRequest> xReq = std::make_shared<SfxRequest>(rReq);
-                    SfxTabDialogController::runAsync(xDlg, [
-                        xReq = std::move(xReq), aFunc = std::move(aFunc)
-                    ](sal_Int32 nResult) { aFunc(nResult, *xReq); });
+                    SfxTabDialogController::runAsync(
+                        xDlg, [xReq = std::move(xReq), aFunc = std::move(aFunc)](sal_Int32 nResult)
+                        { aFunc(nResult, *xReq); });
                     rReq.Ignore();
                 }
                 else
@@ -1061,7 +1060,7 @@ void SfxObjectShell::ExecFile_Impl(SfxRequest& rReq)
             if (SvtSecurityOptions::IsOptionSet(
                     SvtSecurityOptions::EOption::DocWarnRemovePersonalInfo)
                 && !SvtSecurityOptions::IsOptionSet(
-                       SvtSecurityOptions::EOption::DocWarnKeepDocVersionInfo))
+                    SvtSecurityOptions::EOption::DocWarnKeepDocVersionInfo))
             {
                 pImpl->bPreserveVersions = false;
             }
@@ -1547,9 +1546,8 @@ void SfxObjectShell::GetState_Impl(SfxItemSet& rSet)
                     bool bCheckedOut = false;
                     auto pProp
                         = std::find_if(aCmisProperties.begin(), aCmisProperties.end(),
-                                       [](const document::CmisProperty& rProp) {
-                                           return rProp.Id == "cmis:isVersionSeriesCheckedOut";
-                                       });
+                                       [](const document::CmisProperty& rProp)
+                                       { return rProp.Id == "cmis:isVersionSeriesCheckedOut"; });
                     if (pProp != aCmisProperties.end())
                     {
                         uno::Sequence<sal_Bool> bTmp;
@@ -1818,6 +1816,11 @@ IMPL_STATIC_LINK(LinkUpdateHelp, DispatchHelpLinksHdl, weld::Button&, rBtn, void
 
 void SfxObjectShell::ShowLinkUpdateInfobar()
 {
+    if (pImpl->m_linkUpdatesRefused)
+    {
+        return;
+    }
+
     SfxViewFrame* pViewFrame = SfxViewFrame::GetFirst(this);
     if (!pViewFrame)
         return;
@@ -1875,13 +1878,18 @@ void allowLinkUpdateInLoadedEmbeddedDocuments(comphelper::EmbeddedObjectContaine
 
 void SfxObjectShell::AllowLinkUpdate()
 {
+    if (pImpl->m_linkUpdatesRefused)
+    {
+        return;
+    }
+
     getEmbeddedObjectContainer().setUserAllowsLinkUpdate(true);
     PerformLinkUpdate();
     allowLinkUpdateInLoadedEmbeddedDocuments(getEmbeddedObjectContainer());
 
     decltype(maDeferredLinkLoads) aDeferredLoads;
     aDeferredLoads.swap(maDeferredLinkLoads);
-    for (const auto & [ rxWeakOwner, rLoad ] : aDeferredLoads)
+    for (const auto& [rxWeakOwner, rLoad] : aDeferredLoads)
     {
         uno::Reference<uno::XInterface> xOwner(rxWeakOwner);
         if (!xOwner.is())
@@ -1899,6 +1907,44 @@ void SfxObjectShell::AllowLinkUpdate()
     SfxViewFrame* pViewFrame = SfxViewFrame::GetFirst(this);
     if (pViewFrame)
         pViewFrame->RemoveInfoBar(u"enablecontent");
+}
+
+void SfxObjectShell::RefuseLinkUpdates()
+{
+    pImpl->m_linkUpdatesRefused = true;
+    if (pImpl->mxObjectContainer)
+    {
+        pImpl->mxObjectContainer->refuseLinkUpdates();
+    }
+}
+
+bool SfxObjectShell::LinkUpdatesRefused() const { return GetRemoteDocumentShell() != nullptr; }
+
+void SfxObjectShell::SetRemoteOrigin(OUString const& origin) { pImpl->m_remoteOrigin = origin; }
+
+std::optional<HostFilter::Scope> SfxObjectShell::CreateRemoteDocumentScope() const
+{
+    if (auto const shell = GetRemoteDocumentShell())
+    {
+        return std::optional<HostFilter::Scope>(std::in_place, shell->pImpl->m_remoteOrigin);
+    }
+    else
+    {
+        return std::nullopt;
+    }
+}
+
+SfxObjectShell const* SfxObjectShell::GetRemoteDocumentShell() const
+{
+    for (SfxObjectShell const* shell = this; shell != nullptr;
+         shell = GetParentShell(shell->GetModel()))
+    {
+        if (shell->pImpl->m_linkUpdatesRefused)
+        {
+            return shell;
+        }
+    }
+    return nullptr;
 }
 
 IMPL_LINK_NOARG(SfxObjectShell, AllowLinksUpdateHdl, weld::Button&, void) { AllowLinkUpdate(); }
@@ -2392,7 +2438,8 @@ void SfxObjectShell::SignDocumentContent(weld::Window* pDialogParent,
     SfxViewShell* pViewShell = pFrame ? pFrame->GetViewShell() : nullptr;
     // Async, all code before the end has to go into the callback.
     GetMedium()->SignContents_Impl(pDialogParent, false, HasValidSignatures(), pViewShell,
-                                   [this, rCallback](bool bSignSuccess) {
+                                   [this, rCallback](bool bSignSuccess)
+                                   {
                                        AfterSigning(bSignSuccess, false);
 
                                        rCallback(bSignSuccess);
@@ -2524,7 +2571,8 @@ void SfxObjectShell::SignSignatureLine(weld::Window* pDialogParent,
     SfxViewShell* pViewShell = pFrame ? pFrame->GetViewShell() : nullptr;
     GetMedium()->SignContents_Impl(
         pDialogParent, false, HasValidSignatures(), pViewShell,
-        [this, pFrame](bool bSignSuccess) {
+        [this, pFrame](bool bSignSuccess)
+        {
             AfterSigning(bSignSuccess, false);
 
             // Reload the document to get the updated graphic
@@ -2555,7 +2603,8 @@ void SfxObjectShell::SignScriptingContent(weld::Window* pDialogParent,
     SfxViewFrame* pFrame = GetFrame();
     SfxViewShell* pViewShell = pFrame ? pFrame->GetViewShell() : nullptr;
     GetMedium()->SignContents_Impl(pDialogParent, true, HasValidSignatures(), pViewShell,
-                                   [this, rCallback](bool bSignSuccess) {
+                                   [this, rCallback](bool bSignSuccess)
+                                   {
                                        AfterSigning(bSignSuccess, true);
 
                                        rCallback(bSignSuccess);

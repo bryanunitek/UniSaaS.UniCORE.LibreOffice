@@ -381,9 +381,8 @@ bool ScQueryEvaluator::equalCellSharedString(const ScRefCellValue& rCell, SCROW 
                                              const svl::SharedString& rString)
 {
     return visitCellSharedString(rCell, nRow, nField,
-                                 [&rString, bCaseSens](const svl::SharedString& arg) {
-                                     return ::equalCellSharedString(arg, rString, bCaseSens);
-                                 });
+                                 [&rString, bCaseSens](const svl::SharedString& arg)
+                                 { return ::equalCellSharedString(arg, rString, bCaseSens); });
 }
 
 bool ScQueryEvaluator::isFastCompareByString(const ScQueryEntry& rEntry) const
@@ -870,13 +869,15 @@ bool ScQueryEvaluator::ValidQuery(SCROW nRow, const ScRefCellValue* pCell,
         ScRefCellValue aCell;
         if (pCell && it == itBeg)
             aCell = *pCell;
-        else if (pBlockPos)
-        { // hinted mdds access
-            aCell = const_cast<ScTable&>(mrTab).GetCellValue(
-                nCol, *pBlockPos->getBlockPosition(nCol), nRow);
-        }
         else
-            aCell = mrTab.GetCellValue(nCol, nRow);
+        {
+            sc::ColumnBlockPosition* pColumnBlockPos
+                = pBlockPos ? pBlockPos->getBlockPosition(nCol) : nullptr;
+            if (pColumnBlockPos) // hinted mdds access
+                aCell = const_cast<ScTable&>(mrTab).GetCellValue(nCol, *pColumnBlockPos, nRow);
+            else
+                aCell = mrTab.GetCellValue(nCol, nRow);
+        }
 
         std::pair<bool, bool> aRes = processEntry(nRow, nCol, aCell, rEntry, it - itBeg);
 

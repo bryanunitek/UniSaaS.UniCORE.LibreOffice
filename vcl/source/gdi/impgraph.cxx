@@ -289,8 +289,12 @@ bool ImpGraphic::operator==( const ImpGraphic& rOther ) const
     switch( meType )
     {
         case GraphicType::NONE:
-        case GraphicType::Default:
             return true;
+
+        // A graphic that waits to be read from its address is the same as another one only for the
+        // same address:
+        case GraphicType::Default:
+            return getOriginURL() == rOther.getOriginURL();
 
         case GraphicType::GdiMetafile:
             return ( rOther.maMetaFile == maMetaFile );
@@ -319,13 +323,6 @@ bool ImpGraphic::operator==( const ImpGraphic& rOther ) const
     }
 
     return bRet;
-}
-
-const std::shared_ptr<VectorGraphicData>& ImpGraphic::getVectorGraphicData() const
-{
-    ensureAvailable();
-
-    return maVectorGraphicData;
 }
 
 void BitmapContainer::createSwapInfo(SwapInfo& rSwapInfo)
@@ -1492,6 +1489,17 @@ std::optional<VectorGraphicDataType> lclConvertToVectorGraphicType(GfxLink const
 }
 
 } // end namespace
+
+const std::shared_ptr<VectorGraphicData>& ImpGraphic::getVectorGraphicData() const
+{
+    // tdf#149508 - avoid swapping in the graphic in order to determine its vector data
+    if (!isAvailable() && mpGfxLink && !lclConvertToVectorGraphicType(*mpGfxLink))
+        return maVectorGraphicData;
+
+    ensureAvailable();
+
+    return maVectorGraphicData;
+}
 
 bool ImpGraphic::swapIn()
 {

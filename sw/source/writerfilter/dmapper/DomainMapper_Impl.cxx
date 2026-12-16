@@ -135,6 +135,7 @@
 #include <comphelper/propertysequence.hxx>
 #include <unotools/mediadescriptor.hxx>
 #include <comphelper/diagnose_ex.hxx>
+#include <comphelper/documentinfo.hxx>
 #include <sal/log.hxx>
 #include <o3tl/string_view.hxx>
 #include <com/sun/star/drawing/FillStyle.hpp>
@@ -371,6 +372,7 @@ DomainMapper_Impl::DomainMapper_Impl(
         m_bStartTOC(false),
         m_bStartTOCHeaderFooter(false),
         m_bStartedTOC(false),
+        m_bTOCTextAppendPushed(false),
         m_bStartIndex(false),
         m_bStartBibliography(false),
         m_nStartGenericField(0),
@@ -3807,6 +3809,7 @@ void DomainMapper_Impl::appendTextPortion( const OUString& rString, const Proper
                     if (m_nStartGenericField == 0)
                     {
                         m_aTextAppendStack.push(TextAppendContext(xTextAppend, xTOCTextCursor));
+                        m_bTOCTextAppendPushed = true;
                     }
                 }
             }
@@ -6502,7 +6505,7 @@ void DomainMapper_Impl::ChainTextFrames()
 
 void DomainMapper_Impl::PushTextBoxContent()
 {
-    if (m_StreamStateStack.top().bIsInTextBox)
+    if (m_StreamStateStack.top().bIsInTextBox || m_aTextAppendStack.empty())
         return;
 
     try
@@ -7657,6 +7660,7 @@ DomainMapper_Impl::StartIndexSectionChecked(std::u16string_view sServiceName)
             assert(xTOCTextCursor.is());
             xTOCTextCursor->gotoEnd(false);
             m_aTextAppendStack.push(TextAppendContext(xTextAppend, xTOCTextCursor));
+            m_bTOCTextAppendPushed = true;
         }
         catch (const uno::Exception&)
         {
@@ -8757,6 +8761,9 @@ void DomainMapper_Impl::CloseFieldCommand()
                             OUString sMacro = sCommand.getToken(0, ' ', nIndex);
                             xFieldInterface->setPropertyValue(
                                     getPropertyName(PROP_MACRO_NAME), uno::Any( sMacro ));
+                            if (!sMacro.isEmpty())
+                                comphelper::DocumentInfo::notifyMacroEventRead(
+                                    static_cast<SfxBaseModel*>(m_xTextDocument.get()));
                         }
 
                         //extract quick help text
@@ -9533,7 +9540,11 @@ void DomainMapper_Impl::PopFieldContext()
                             }
                         }
                         m_bStartedTOC = false;
-                        m_aTextAppendStack.pop();
+                        if (m_bTOCTextAppendPushed)
+                        {
+                            m_aTextAppendStack.pop();
+                            m_bTOCTextAppendPushed = false;
+                        }
                         m_StreamStateStack.top().bTextInserted = false;
                         m_StreamStateStack.top().bParaChanged = true; // the paragraph must stay anyway
                     }
@@ -9756,6 +9767,8 @@ void DomainMapper_Impl::StartOrEndBookmark( const OUString& rId )
                 {
                     xCursor = xText->createTextCursorByRange( aBookmarkIter->second.m_xTextRange );
                 }
+                if (!xCursor)
+                    return;
                 if (!aBookmarkIter->second.m_bIsStartOfText)
                 {
                     xCursor->goRight( 1, false );
@@ -10242,16 +10255,19 @@ void DomainMapper_Impl::ExecuteFrameConversion()
         try
         {
             rtl::Reference< SwXText > xTextAppendAndConvert = dynamic_cast<SwXText*>( GetTopTextAppend().get() );
-            // convert redline ranges to cursor movement and character length
-            sal_Int32 redIdx;
-            lcl_CopyRedlines(GetTopTextAppend(), m_aStoredRedlines[StoredRedlines::FRAME], redPos, redLen, redIdx);
+            if (xTextAppendAndConvert.is())
+            {
+                // convert redline ranges to cursor movement and character length
+                sal_Int32 redIdx;
+                lcl_CopyRedlines(GetTopTextAppend(), m_aStoredRedlines[StoredRedlines::FRAME], redPos, redLen, redIdx);
 
-            const rtl::Reference< SwXTextFrame > xTextContent = xTextAppendAndConvert->convertToSwTextFrame(
-                m_xFrameStartRange,
-                m_xFrameEndRange,
-                m_aFrameProperties );
+                const rtl::Reference< SwXTextFrame > xTextContent = xTextAppendAndConvert->convertToSwTextFrame(
+                    m_xFrameStartRange,
+                    m_xFrameEndRange,
+                    m_aFrameProperties );
 
-            lcl_PasteRedlines(xTextContent, m_aStoredRedlines[StoredRedlines::FRAME], redPos, redLen, redIdx);
+                lcl_PasteRedlines(xTextContent, m_aStoredRedlines[StoredRedlines::FRAME], redPos, redLen, redIdx);
+            }
         }
         catch( const uno::Exception&)
         {

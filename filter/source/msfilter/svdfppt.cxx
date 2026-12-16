@@ -590,10 +590,11 @@ SvStream& ReadPptFontEntityAtom( SvStream& rIn, PptFontEntityAtom& rAtom )
 {
     DffRecordHeader aHd;
     ReadDffRecordHeader( rIn, aHd );
-    sal_Unicode nTemp, cData[ 32 ];
-    rIn.ReadBytes(cData, 64);
+    sal_Unicode nTemp, cData[ 32 ] = {};
+    const std::size_t nRead = rIn.ReadBytes(cData, sizeof(cData));
+    SAL_WARN_IF(nRead != sizeof(cData), "filter.ms", "font name cut short to " << nRead << " bytes");
 
-    sal_uInt8   lfCharset, lfPitchAndFamily;
+    sal_uInt8 lfCharset(0), lfPitchAndFamily(0);
 
     rIn.ReadUChar( lfCharset )
        .ReadUChar( rAtom.lfClipPrecision )
@@ -3105,6 +3106,8 @@ void SdrPowerPointImport::ImportPage( SdrPage* pRet, const PptSlidePersistEntry*
                                                 // do not follow master colorscheme?
                                                 sal_uInt64 nPos = rStCtrl.Tell();
                                                 rStCtrl.Seek( pE->nBackgroundOffset );
+                                                if (rSlidePersist.pBObj)
+                                                    FreeObj(aProcessData, rSlidePersist.pBObj.get());
                                                 rSlidePersist.pBObj = ImportObj( rStCtrl, aProcessData, aPageSize, aPageSize, /*nCalledByGroup*/0, /*pShapeId*/nullptr );
                                                 rStCtrl.Seek( nPos );
                                             }
@@ -3121,6 +3124,8 @@ void SdrPowerPointImport::ImportPage( SdrPage* pRet, const PptSlidePersistEntry*
                                             if (rStCtrl.good() && ShapeFlag(nSpFlags) & ShapeFlag::Background)
                                             {
                                                 aEscherObjListHd.SeekToBegOfRecord( rStCtrl );
+                                                if (rSlidePersist.pBObj)
+                                                    FreeObj(aProcessData, rSlidePersist.pBObj.get());
                                                 rSlidePersist.pBObj = ImportObj( rStCtrl, aProcessData, aPageSize, aPageSize, /*nCalledByGroup*/0, /*pShapeId*/nullptr );
                                             }
                                         }
@@ -3194,19 +3199,7 @@ void SdrPowerPointImport::ImportPage( SdrPage* pRet, const PptSlidePersistEntry*
                             // to the Page and delete it.
                             pRet->getSdrPageProperties().ClearItem();
                             pRet->getSdrPageProperties().PutItemSet(rSlidePersist.pBObj->GetMergedItemSet());
-                            if (rSlidePersist.xSolverContainer)
-                            {
-                                for (auto & pPtr : rSlidePersist.xSolverContainer->aCList)
-                                {
-                                    // check connections to the group object
-                                    if (pPtr->pAObj == rSlidePersist.pBObj.get())
-                                        pPtr->pAObj = nullptr;
-                                    if (pPtr->pBObj == rSlidePersist.pBObj.get())
-                                        pPtr->pBObj = nullptr;
-                                    if (pPtr->pCObj == rSlidePersist.pBObj.get())
-                                        pPtr->pCObj = nullptr;
-                                }
-                            }
+                            FreeObj(aProcessData, rSlidePersist.pBObj.get());
                             rSlidePersist.pBObj.clear();
                         }
                     }
@@ -4842,7 +4835,7 @@ PPTTextRulerInterpreter::PPTTextRulerInterpreter( sal_uInt32 nFileOfs, DffRecord
             {
                 mxImplRuler->nTabCount = nTabCount;
                 mxImplRuler->pTab.reset( new PPTTabEntry[ mxImplRuler->nTabCount ] );
-                for ( i = 0; i < nTCount; i++ )
+                for ( i = 0; i < nTabCount; i++ )
                 {
                     rIn.ReadUInt16( mxImplRuler->pTab[ i ].nOffset )
                        .ReadUInt16( mxImplRuler->pTab[ i ].nStyle );
@@ -8055,6 +8048,8 @@ rtl::Reference<SdrObject> SdrPowerPointImport::CreateTable(
                     pPtr->pAObj = nullptr;
                 if ( pPtr->pBObj == pGroup )
                     pPtr->pBObj = nullptr;
+                if ( pPtr->pCObj == pGroup )
+                    pPtr->pCObj = nullptr;
 
                 // check connections to all its subobjects
                 SdrObjListIter aIter( *pGroup, SdrIterMode::DeepWithGroups );
@@ -8065,6 +8060,8 @@ rtl::Reference<SdrObject> SdrPowerPointImport::CreateTable(
                         pPtr->pAObj = nullptr;
                     if ( pPtr->pBObj == pPartObj )
                         pPtr->pBObj = nullptr;
+                    if ( pPtr->pCObj == pPartObj )
+                        pPtr->pCObj = nullptr;
                 }
                 //In MS, the one_row_one_col table is made up of five
                 //shape,the connector is connected to some part of a

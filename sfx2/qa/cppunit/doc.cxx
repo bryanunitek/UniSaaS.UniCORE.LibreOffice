@@ -13,15 +13,28 @@
 #include <com/sun/star/drawing/XDrawPagesSupplier.hpp>
 #include <com/sun/star/beans/PropertyAttribute.hpp>
 #include <com/sun/star/beans/XPropertyAccess.hpp>
+#include <com/sun/star/beans/XPropertySet.hpp>
+#include <com/sun/star/document/UpdateDocMode.hpp>
+#include <com/sun/star/document/XDocumentPropertiesSupplier.hpp>
+#include <com/sun/star/document/XEmbeddedObjectSupplier.hpp>
+#include <com/sun/star/lang/XMultiServiceFactory.hpp>
+#include <com/sun/star/text/XTextContent.hpp>
+#include <com/sun/star/text/XTextDocument.hpp>
+#include <com/sun/star/ucb/UniversalContentBroker.hpp>
+#include <com/sun/star/ucb/XContentProvider.hpp>
 
+#include <comphelper/processfactory.hxx>
 #include <comphelper/propertyvalue.hxx>
 #include <sfx2/objsh.hxx>
 #include <sfx2/sfxbasemodel.hxx>
 #include <osl/file.hxx>
 #include <comphelper/sequenceashashmap.hxx>
 #include <comphelper/propertysequence.hxx>
+#include <comphelper/scopeguard.hxx>
 #include <comphelper/sequence.hxx>
 #include <svl/cryptosign.hxx>
+#include <tools/hostfilter.hxx>
+#include <unotest/mockhttpserver.hxx>
 #include <sfx2/viewsh.hxx>
 
 using namespace com::sun::star;
@@ -177,6 +190,139 @@ CPPUNIT_TEST_FIXTURE(Test, testPasswordUnencrypted_storeAsURL)
     // with the message: "loading failed: file:///....tmp" as the document
     // was stored encrypted
     loadFromURL(maTempFile.GetURL(), { comphelper::makePropertyValue("Hidden", true) });
+}
+
+CPPUNIT_TEST_FIXTURE(Test, testRemoteDocumentReachesOnlyItsOrigin)
+{
+    // Given a document loaded as a document from a remote server with a known origin:
+    loadFromFile(u"hello.odt",
+                 comphelper::InitPropertySequence(
+                     { { u"RemoteDocument"_ustr, uno::Any(true) },
+                       { u"RemoteOrigin"_ustr, uno::Any(u"https://cool.example:9980"_ustr) } }));
+    SfxObjectShell const* const shell = SfxObjectShell::GetShellFromComponent(mxComponent);
+    CPPUNIT_ASSERT(shell);
+
+    // When working in its scope:
+    auto const scope = shell->CreateRemoteDocumentScope();
+
+    // Then only its origin is reached:
+    CPPUNIT_ASSERT(scope);
+    CPPUNIT_ASSERT(!HostFilter::isUrlForbidden(u"https://cool.example:9980/image.png"_ustr));
+    CPPUNIT_ASSERT(HostFilter::isUrlForbidden(u"https://other.example/image.png"_ustr));
+    CPPUNIT_ASSERT(HostFilter::isFileUrlForbidden(u"file:///tmp/doc.ods"_ustr));
+}
+
+CPPUNIT_TEST_FIXTURE(Test, testLocalDocumentHasNoRemoteScope)
+{
+    // Given a document loaded from a local file:
+    loadFromFile(u"hello.odt");
+    SfxObjectShell const* const shell = SfxObjectShell::GetShellFromComponent(mxComponent);
+    CPPUNIT_ASSERT(shell);
+
+    // Then it has no remote document scope, and its link updates are not refused:
+    CPPUNIT_ASSERT(!shell->CreateRemoteDocumentScope());
+    CPPUNIT_ASSERT(!shell->LinkUpdatesRefused());
+}
+
+CPPUNIT_TEST_FIXTURE(Test, testEmbeddedObjectReachesOnlyItsParentsOrigin)
+{
+    // Given a formula embedded in a document from a remote server:
+    loadFromFile(u"hello.odt",
+                 comphelper::InitPropertySequence(
+                     { { u"RemoteDocument"_ustr, uno::Any(true) },
+                       { u"RemoteOrigin"_ustr, uno::Any(u"https://cool.example:9980"_ustr) } }));
+    uno::Reference<lang::XMultiServiceFactory> const factory(mxComponent, uno::UNO_QUERY_THROW);
+    uno::Reference<text::XText> const text
+        = uno::Reference<text::XTextDocument>(mxComponent, uno::UNO_QUERY_THROW)->getText();
+    uno::Reference<text::XTextContent> const formula(
+        factory->createInstance(u"com.sun.star.text.TextEmbeddedObject"_ustr),
+        uno::UNO_QUERY_THROW);
+    uno::Reference<beans::XPropertySet>(formula, uno::UNO_QUERY_THROW)
+        ->setPropertyValue(u"CLSID"_ustr, uno::Any(u"078B7ABA-54FC-457F-8551-6147e776a997"_ustr));
+    text->insertTextContent(text->getStart(), formula, false);
+    SfxObjectShell const* const shell = SfxObjectShell::GetShellFromComponent(
+        uno::Reference<document::XEmbeddedObjectSupplier>(formula, uno::UNO_QUERY_THROW)
+            ->getEmbeddedObject());
+    CPPUNIT_ASSERT(shell);
+
+    // When working in the scope of the formula:
+    auto const scope = shell->CreateRemoteDocumentScope();
+
+    // Then its link updates are refused, and only the origin of the document is reached:
+    CPPUNIT_ASSERT(shell->LinkUpdatesRefused());
+    CPPUNIT_ASSERT(scope);
+    CPPUNIT_ASSERT(!HostFilter::isUrlForbidden(u"https://cool.example:9980/image.png"_ustr));
+    CPPUNIT_ASSERT(HostFilter::isUrlForbidden(u"https://other.example/image.png"_ustr));
+}
+
+CPPUNIT_TEST_FIXTURE(Test, testLocalDocumentReadsItsTemplate)
+{
+    test::MockHttpServer server(
+        2151, [](test::MockHttpServer::Request const&)
+        { return test::MockHttpServer::Response{ 404, "Not Found", "text/plain", "" }; });
+    CPPUNIT_ASSERT(server.start());
+    // The request goes through the HTTP content provider, which the test's UCB does not have on its
+    // own:
+    auto const context = comphelper::getProcessComponentContext();
+    uno::Reference<ucb::XContentProvider> const provider(
+        context->getServiceManager()->createInstanceWithContext(
+            u"com.sun.star.ucb.WebDAVContentProvider"_ustr, context),
+        uno::UNO_QUERY_THROW);
+    ucb::UniversalContentBroker::create(context)->registerContentProvider(provider, u"http"_ustr,
+                                                                          true);
+    comphelper::ScopeGuard const restore(
+        [&context, &provider]
+        {
+            ucb::UniversalContentBroker::create(context)->deregisterContentProvider(provider,
+                                                                                    u"http"_ustr);
+        });
+    // Given a document from a local file, which names a template on a server:
+    loadFromURL(u"private:factory/swriter"_ustr);
+    uno::Reference<document::XDocumentPropertiesSupplier> const properties(mxComponent,
+                                                                           uno::UNO_QUERY_THROW);
+    properties->getDocumentProperties()->setTemplateURL(server.getUrl(u"/template.ott"));
+    // When loading it, asking for an update from its template (as a reload does):
+    saveAndReload(
+        TestFilter::ODT,
+        comphelper::InitPropertySequence(
+            { { u"UpdateDocMode"_ustr, uno::Any(document::UpdateDocMode::ACCORDING_TO_CONFIG) } }));
+    // Then the template is read:
+    CPPUNIT_ASSERT(!server.getRequests().empty());
+}
+
+CPPUNIT_TEST_FIXTURE(Test, testRemoteDocumentReadsNoTemplate)
+{
+    test::MockHttpServer server(
+        2152, [](test::MockHttpServer::Request const&)
+        { return test::MockHttpServer::Response{ 404, "Not Found", "text/plain", "" }; });
+    CPPUNIT_ASSERT(server.start());
+    // The request goes through the HTTP content provider, which the test's UCB does not have on its
+    // own:
+    auto const context = comphelper::getProcessComponentContext();
+    uno::Reference<ucb::XContentProvider> const provider(
+        context->getServiceManager()->createInstanceWithContext(
+            u"com.sun.star.ucb.WebDAVContentProvider"_ustr, context),
+        uno::UNO_QUERY_THROW);
+    ucb::UniversalContentBroker::create(context)->registerContentProvider(provider, u"http"_ustr,
+                                                                          true);
+    comphelper::ScopeGuard const restore(
+        [&context, &provider]
+        {
+            ucb::UniversalContentBroker::create(context)->deregisterContentProvider(provider,
+                                                                                    u"http"_ustr);
+        });
+    // Given a document from a remote server, which names a template on another server:
+    loadFromURL(u"private:factory/swriter"_ustr);
+    uno::Reference<document::XDocumentPropertiesSupplier> const properties(mxComponent,
+                                                                           uno::UNO_QUERY_THROW);
+    properties->getDocumentProperties()->setTemplateURL(server.getUrl(u"/template.ott"));
+    // When loading it, asking for an update from its template (as a reload does):
+    saveAndReload(TestFilter::ODT, comphelper::InitPropertySequence(
+                                       { { u"UpdateDocMode"_ustr,
+                                           uno::Any(document::UpdateDocMode::ACCORDING_TO_CONFIG) },
+                                         { u"RemoteDocument"_ustr, uno::Any(true) } }));
+    // Then the template is not read:
+    CPPUNIT_ASSERT_EQUAL(std::size_t(0), server.getRequests().size());
 }
 
 CPPUNIT_PLUGIN_IMPLEMENT();

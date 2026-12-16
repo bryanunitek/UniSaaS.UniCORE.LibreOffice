@@ -156,7 +156,8 @@ CPPUNIT_TEST_FIXTURE(SdTiledRenderingTest, testPdfiumLinks)
     SdXImpressDocument* pDoc = createDoc("link_2p.pdf");
     SdTestViewCallback aView;
 
-    auto get_links_array = [&aView]() -> boost::property_tree::ptree {
+    auto get_links_array = [&aView]() -> boost::property_tree::ptree
+    {
         auto it = aView.m_aStateChanges.find("PageLinks");
         CPPUNIT_ASSERT(it != aView.m_aStateChanges.end());
         boost::property_tree::ptree pTree = it->second;
@@ -189,8 +190,6 @@ CPPUNIT_TEST_FIXTURE(SdTiledRenderingTest, testSlideBackgroundRemoteNotFetched)
 {
     // Slide background fill image with a remote URL must not fetch
     // the URL during paint when link updates are not allowed.
-    // The assert in createNewSdrFillGraphicAttribute will fire if
-    // a remote fetch is attempted.
     uno::Sequence<beans::PropertyValue> aParams = {
         comphelper::makePropertyValue(u"UpdateDocMode"_ustr,
                                       sal_Int16(css::document::UpdateDocMode::NO_UPDATE)),
@@ -267,8 +266,6 @@ CPPUNIT_TEST_FIXTURE(SdTiledRenderingTest, testShapeFillRemoteNotFetched)
 {
     // draw:fill-image with a remote URL on a shape must not fetch
     // the URL during paint when link updates are not allowed.
-    // The assert in createNewSdrFillGraphicAttribute will fire if
-    // a remote fetch is attempted.
     uno::Sequence<beans::PropertyValue> aParams = {
         comphelper::makePropertyValue(u"UpdateDocMode"_ustr,
                                       sal_Int16(css::document::UpdateDocMode::NO_UPDATE)),

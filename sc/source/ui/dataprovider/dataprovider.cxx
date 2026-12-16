@@ -161,6 +161,11 @@ ScDBDataManager* ExternalDataSource::getDBManager()
 
 void ExternalDataSource::refresh(ScDocument* pDoc, bool bDeterministic)
 {
+    auto const shell = pDoc->GetDocumentShell();
+    if (shell != nullptr && shell->LinkUpdatesRefused()) {
+        return;
+    }
+
     // no DB data available
     if (!mpDBDataManager)
         return;
@@ -294,7 +299,8 @@ void ScDBDataManager::WriteToDoc(ScDocument& rDoc)
     rDoc.SetClipArea(aClipRange);
 
     ScRange aDestRange;
-    getDBData()->GetArea(aDestRange);
+    if (ScDBData* pDBData = getDBData())
+        pDBData->GetArea(aDestRange);
     SCCOL nColSize = std::min<SCCOL>(aDestRange.aEnd.Col() - aDestRange.aStart.Col(), nEndCol);
     aDestRange.aEnd.SetCol(aDestRange.aStart.Col() + nColSize);
 
