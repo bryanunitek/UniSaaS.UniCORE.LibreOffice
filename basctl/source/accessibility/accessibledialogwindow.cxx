@@ -31,9 +31,8 @@
 #include <com/sun/star/accessibility/AccessibleStateType.hpp>
 #include <com/sun/star/lang/IndexOutOfBoundsException.hpp>
 #include <comphelper/accessiblecontexthelper.hxx>
-#include <cppuhelper/supportsservice.hxx>
+#include <comphelper/accessiblerelationsethelper.hxx>
 #include <tools/debug.hxx>
-#include <unotools/accessiblerelationsethelper.hxx>
 #include <vcl/svapp.hxx>
 #include <vcl/settings.hxx>
 #include <vcl/unohelp.hxx>
@@ -510,8 +509,7 @@ sal_Int64 AccessibleDialogWindow::getAccessibleChildCount()
     return m_aAccessibleChildren.size();
 }
 
-
-Reference< XAccessible > AccessibleDialogWindow::getAccessibleChild( sal_Int64 i )
+rtl::Reference<comphelper::OAccessible> AccessibleDialogWindow::GetAccessibleChild(sal_Int64 i)
 {
     OExternalLockGuard aGuard( this );
 
@@ -537,8 +535,7 @@ Reference< XAccessible > AccessibleDialogWindow::getAccessibleChild( sal_Int64 i
     return xChild;
 }
 
-
-Reference< XAccessible > AccessibleDialogWindow::getAccessibleParent(  )
+rtl::Reference<comphelper::OAccessible> AccessibleDialogWindow::GetAccessibleParent()
 {
     OExternalLockGuard aGuard( this );
 
@@ -606,15 +603,6 @@ OUString AccessibleDialogWindow::getAccessibleName(  )
     return sName;
 }
 
-
-Reference< XAccessibleRelationSet > AccessibleDialogWindow::getAccessibleRelationSet(  )
-{
-    OExternalLockGuard aGuard( this );
-
-    return new utl::AccessibleRelationSetHelper;
-}
-
-
 sal_Int64 AccessibleDialogWindow::getAccessibleStateSet(  )
 {
     OExternalLockGuard aGuard( this );
@@ -642,31 +630,24 @@ Locale AccessibleDialogWindow::getLocale(  )
 }
 
 // XAccessibleComponent
-Reference< XAccessible > AccessibleDialogWindow::getAccessibleAtPoint( const awt::Point& rPoint )
+rtl::Reference<comphelper::OAccessible>
+AccessibleDialogWindow::GetAccessibleAtPoint(const awt::Point& rPoint)
 {
     OExternalLockGuard aGuard( this );
 
-    Reference< XAccessible > xChild;
     for ( size_t i = 0; i < m_aAccessibleChildren.size(); ++i )
     {
-        Reference< XAccessible > xAcc = getAccessibleChild( i );
-        if ( xAcc.is() )
+        rtl::Reference<comphelper::OAccessible> pAcc = GetAccessibleChild(i);
+        if (pAcc.is())
         {
-            Reference< XAccessibleComponent > xComp( xAcc->getAccessibleContext(), UNO_QUERY );
-            if ( xComp.is() )
-            {
-                tools::Rectangle aRect = vcl::unohelper::ConvertToVCLRect(xComp->getBounds());
-                Point aPos = vcl::unohelper::ConvertToVCLPoint(rPoint);
-                if ( aRect.Contains( aPos ) )
-                {
-                    xChild = std::move(xAcc);
-                    break;
-                }
-            }
+            tools::Rectangle aRect = vcl::unohelper::ConvertToVCLRect(pAcc->getBounds());
+            Point aPos = vcl::unohelper::ConvertToVCLPoint(rPoint);
+            if (aRect.Contains(aPos))
+                return pAcc;
         }
     }
 
-    return xChild;
+    return {};
 }
 
 void AccessibleDialogWindow::grabFocus(  )

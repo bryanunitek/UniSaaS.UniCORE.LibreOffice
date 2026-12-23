@@ -46,20 +46,16 @@ private:
 public:
     // XAccessibleContext
 
-    /** @return
-        The XAccessible interface of the specified child.
-    */
-    virtual css::uno::Reference< css::accessibility::XAccessible > SAL_CALL
-    getAccessibleChild( sal_Int64 nChildIndex ) override;
+    virtual rtl::Reference<comphelper::OAccessible>
+    GetAccessibleChild(sal_Int64 nChildIndex) override;
 
     /** @return  The index of this object among the parent's children. */
     virtual sal_Int64 SAL_CALL getAccessibleIndexInParent() override;
 
     // XAccessibleComponent
 
-    /** @return  The accessible child rendered under the given point. */
-    virtual css::uno::Reference< css::accessibility::XAccessible > SAL_CALL
-    getAccessibleAtPoint( const css::awt::Point& rPoint ) override;
+    virtual rtl::Reference<comphelper::OAccessible>
+    GetAccessibleAtPoint(const css::awt::Point& rPoint) override;
 
     /** Grabs the focus to (the current cell of) the data table. */
     virtual void SAL_CALL grabFocus() override;
@@ -108,10 +104,9 @@ private:
     /** Returns the specified row or column. Uses one of the parameters,
         depending on object type.
         @attention  This method requires locked mutex's and a living object.
-        @return  The XAccessible interface of the specified column/row. */
-    css::uno::Reference< css::accessibility::XAccessible >
-    implGetChild( sal_Int32 nRow, sal_uInt32 nColumnPos );
-   /** @attention  This method requires locked mutex's and a living object.
+        @return  The accessible object of the specified column/row. */
+    rtl::Reference<comphelper::OAccessible> implGetChild(sal_Int32 nRow, sal_uInt32 nColumnPos);
+    /** @attention  This method requires locked mutex's and a living object.
         @return  The bounding box (VCL rect.) in screen coordinates. */
     virtual AbsoluteScreenPixelRectangle implGetBoundingBoxOnScreen() override;
 

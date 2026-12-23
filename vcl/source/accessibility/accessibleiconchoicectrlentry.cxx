@@ -30,8 +30,7 @@
 #include <vcl/settings.hxx>
 #include <vcl/unohelp.hxx>
 #include <vcl/unohelp2.hxx>
-#include <unotools/accessiblerelationsethelper.hxx>
-#include <cppuhelper/supportsservice.hxx>
+#include <comphelper/accessiblerelationsethelper.hxx>
 #include <i18nlangtag/languagetag.hxx>
 
 constexpr sal_Int32 ACCESSIBLE_ACTION_COUNT = 1;
@@ -183,12 +182,12 @@ sal_Int64 SAL_CALL AccessibleIconChoiceCtrlEntry::getAccessibleChildCount(  )
     return 0; // no children
 }
 
-Reference< XAccessible > SAL_CALL AccessibleIconChoiceCtrlEntry::getAccessibleChild( sal_Int64 )
+rtl::Reference<comphelper::OAccessible> AccessibleIconChoiceCtrlEntry::GetAccessibleChild(sal_Int64)
 {
     throw IndexOutOfBoundsException();
 }
 
-Reference< XAccessible > SAL_CALL AccessibleIconChoiceCtrlEntry::getAccessibleParent(  )
+rtl::Reference<comphelper::OAccessible> AccessibleIconChoiceCtrlEntry::GetAccessibleParent()
 {
     ::osl::MutexGuard aGuard( m_aMutex );
 
@@ -218,11 +217,6 @@ OUString SAL_CALL AccessibleIconChoiceCtrlEntry::getAccessibleName(  )
 
     EnsureIsAlive();
     return implGetText();
-}
-
-Reference< XAccessibleRelationSet > SAL_CALL AccessibleIconChoiceCtrlEntry::getAccessibleRelationSet(  )
-{
-    return new utl::AccessibleRelationSetHelper;
 }
 
 sal_Int64 SAL_CALL AccessibleIconChoiceCtrlEntry::getAccessibleStateSet(  )
@@ -266,11 +260,10 @@ Locale SAL_CALL AccessibleIconChoiceCtrlEntry::getLocale(  )
     return implGetLocale();
 }
 
-// XAccessibleComponent
-
-Reference< XAccessible > SAL_CALL AccessibleIconChoiceCtrlEntry::getAccessibleAtPoint( const awt::Point& )
+rtl::Reference<comphelper::OAccessible>
+AccessibleIconChoiceCtrlEntry::GetAccessibleAtPoint(const awt::Point&)
 {
-    return Reference< XAccessible >();
+    return {};
 }
 
 awt::Point SAL_CALL AccessibleIconChoiceCtrlEntry::getLocationOnScreen(  )
@@ -281,40 +274,6 @@ awt::Point SAL_CALL AccessibleIconChoiceCtrlEntry::getLocationOnScreen(  )
 void SAL_CALL AccessibleIconChoiceCtrlEntry::grabFocus(  )
 {
     // do nothing, because no focus for each item
-}
-
-sal_Int32 AccessibleIconChoiceCtrlEntry::getForeground( )
-{
-    SolarMutexGuard aSolarGuard;
-    ::osl::MutexGuard aGuard( m_aMutex );
-
-    sal_Int32 nColor = 0;
-    Reference< XAccessible > xParent = getAccessibleParent();
-    if ( xParent.is() )
-    {
-        Reference< XAccessibleComponent > xParentComp( xParent->getAccessibleContext(), UNO_QUERY );
-        if ( xParentComp.is() )
-            nColor = xParentComp->getForeground();
-    }
-
-    return nColor;
-}
-
-sal_Int32 AccessibleIconChoiceCtrlEntry::getBackground(  )
-{
-    SolarMutexGuard aSolarGuard;
-    ::osl::MutexGuard aGuard( m_aMutex );
-
-    sal_Int32 nColor = 0;
-    Reference< XAccessible > xParent = getAccessibleParent();
-    if ( xParent.is() )
-    {
-        Reference< XAccessibleComponent > xParentComp( xParent->getAccessibleContext(), UNO_QUERY );
-        if ( xParentComp.is() )
-            nColor = xParentComp->getBackground();
-    }
-
-    return nColor;
 }
 
 // XAccessibleText

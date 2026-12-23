@@ -219,66 +219,54 @@ sal_Int64 SAL_CALL
 {
     ensureAlive ();
 
-    if (mxAccessibleOLEObject.is())
+    if (mpAccessibleOLEObject.is())
         return 1;
     else
         return 0;
 }
 
-Reference<XAccessible> SAL_CALL
-    AccessibleDocumentViewBase::getAccessibleChild (sal_Int64 nIndex)
+rtl::Reference<comphelper::OAccessible>
+AccessibleDocumentViewBase::GetAccessibleChild(sal_Int64 nIndex)
 {
     ensureAlive();
 
     ::osl::MutexGuard aGuard (m_aMutex);
-    if (mxAccessibleOLEObject.is())
+    if (mpAccessibleOLEObject.is())
         if (nIndex == 0)
-            return mxAccessibleOLEObject;
+            return mpAccessibleOLEObject;
 
     throw lang::IndexOutOfBoundsException ( "no child with index " + OUString::number(nIndex) );
 }
-
-//=====  XAccessibleComponent  ================================================
 
 /** Iterate over all children and test whether the specified point lies
     within one of their bounding boxes.  Return the first child for which
     this is true.
 */
-uno::Reference<XAccessible > SAL_CALL
-    AccessibleDocumentViewBase::getAccessibleAtPoint (
-        const awt::Point& aPoint)
+rtl::Reference<comphelper::OAccessible>
+AccessibleDocumentViewBase::GetAccessibleAtPoint(const awt::Point& aPoint)
 {
     ensureAlive();
 
     ::osl::MutexGuard aGuard (m_aMutex);
-    uno::Reference<XAccessible> xChildAtPosition;
 
     sal_Int64 nChildCount = getAccessibleChildCount ();
     for (sal_Int64 i=nChildCount-1; i>=0; --i)
     {
-        Reference<XAccessible> xChild (getAccessibleChild (i));
-        if (xChild.is())
+        rtl::Reference<comphelper::OAccessible> pChild = GetAccessibleChild(i);
+        if (pChild.is())
         {
-            Reference<XAccessibleComponent> xChildComponent (
-                xChild->getAccessibleContext(), uno::UNO_QUERY);
-            if (xChildComponent.is())
+            awt::Rectangle aBBox(pChild->getBounds());
+            if ((aPoint.X >= aBBox.X) && (aPoint.Y >= aBBox.Y) && (aPoint.X < aBBox.X + aBBox.Width)
+                && (aPoint.Y < aBBox.Y + aBBox.Height))
             {
-                awt::Rectangle aBBox (xChildComponent->getBounds());
-                if ( (aPoint.X >= aBBox.X)
-                    && (aPoint.Y >= aBBox.Y)
-                    && (aPoint.X < aBBox.X+aBBox.Width)
-                    && (aPoint.Y < aBBox.Y+aBBox.Height) )
-                {
-                    xChildAtPosition = std::move(xChild);
-                    break;
-                }
+                return pChild;
             }
         }
     }
 
     // Have not found a child under the given point.  Returning empty
     // reference to indicate this.
-    return xChildAtPosition;
+    return {};
 }
 
 awt::Rectangle AccessibleDocumentViewBase::implGetBounds()
@@ -396,7 +384,7 @@ void AccessibleDocumentViewBase::impl_dispose()
 
     maShapeTreeInfo.SetDocumentWindow (nullptr);
     maShapeTreeInfo.dispose();
-    mxAccessibleOLEObject.clear();
+    mpAccessibleOLEObject.clear();
 }
 
 //=====  XEventListener  ======================================================
@@ -507,30 +495,26 @@ void AccessibleDocumentViewBase::Deactivated()
     // Empty.  Overwrite to do something useful.
 }
 
-void AccessibleDocumentViewBase::SetAccessibleOLEObject (
-    const Reference <XAccessible>& xOLEObject)
+void AccessibleDocumentViewBase::SetAccessibleOLEObject(
+    const rtl::Reference<comphelper::OAccessible>& rpOLEObject)
 {
     // Send child event about removed accessible OLE object if necessary.
-    if (mxAccessibleOLEObject != xOLEObject)
-        if (mxAccessibleOLEObject.is())
-            CommitChange (
-                AccessibleEventId::CHILD,
-                uno::Any(),
-                uno::Any (mxAccessibleOLEObject), -1);
+    if (mpAccessibleOLEObject != rpOLEObject)
+        if (mpAccessibleOLEObject.is())
+            CommitChange(AccessibleEventId::CHILD, uno::Any(),
+                         uno::Any(uno::Reference<XAccessible>(mpAccessibleOLEObject)), -1);
 
     // Assume that the accessible OLE Object disposes itself correctly.
 
     {
         ::osl::MutexGuard aGuard (m_aMutex);
-        mxAccessibleOLEObject = xOLEObject;
+        mpAccessibleOLEObject = rpOLEObject;
     }
 
     // Send child event about new accessible OLE object if necessary.
-    if (mxAccessibleOLEObject.is())
-        CommitChange (
-            AccessibleEventId::CHILD,
-            uno::Any (mxAccessibleOLEObject),
-            uno::Any(), -1);
+    if (mpAccessibleOLEObject.is())
+        CommitChange(AccessibleEventId::CHILD,
+                     uno::Any(uno::Reference<XAccessible>(mpAccessibleOLEObject)), uno::Any(), -1);
 }
 
 //=====  methods from AccessibleSelectionBase ==================================================
@@ -542,9 +526,8 @@ void AccessibleDocumentViewBase::SetAccessibleOLEObject (
     return m_aMutex;
 }
 
-// return ourself as context in default case
-uno::Reference< XAccessibleContext >
-    AccessibleDocumentViewBase::implGetAccessibleContext()
+// return ourself as accessible in default case
+rtl::Reference<comphelper::OAccessible> AccessibleDocumentViewBase::implGetAccessible()
 {
     return this;
 }

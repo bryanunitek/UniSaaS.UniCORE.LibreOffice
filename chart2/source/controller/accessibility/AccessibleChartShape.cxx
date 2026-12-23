@@ -81,14 +81,12 @@ sal_Int64 AccessibleChartShape::getAccessibleChildCount()
     return nCount;
 }
 
-Reference< XAccessible > AccessibleChartShape::getAccessibleChild( sal_Int64 i )
+rtl::Reference<comphelper::OAccessible> AccessibleChartShape::GetAccessibleChild(sal_Int64 i)
 {
-    Reference< XAccessible > xChild;
     if ( m_pAccShape.is() )
-    {
-        xChild = m_pAccShape->getAccessibleChild( i );
-    }
-    return xChild;
+        return m_pAccShape->GetAccessibleChild(i);
+
+    return {};
 }
 
 sal_Int16 AccessibleChartShape::getAccessibleRole()
@@ -121,16 +119,13 @@ OUString AccessibleChartShape::getAccessibleName()
     return aName;
 }
 
-// ________ XAccessibleComponent ________
-
-Reference< XAccessible > AccessibleChartShape::getAccessibleAtPoint( const awt::Point& aPoint )
+rtl::Reference<comphelper::OAccessible>
+AccessibleChartShape::GetAccessibleAtPoint(const awt::Point& aPoint)
 {
-    Reference< XAccessible > xResult;
     if ( m_pAccShape.is() )
-    {
-        xResult.set( m_pAccShape->getAccessibleAtPoint( aPoint ) );
-    }
-    return xResult;
+        return m_pAccShape->GetAccessibleAtPoint(aPoint);
+
+    return {};
 }
 
 awt::Rectangle AccessibleChartShape::implGetBounds()

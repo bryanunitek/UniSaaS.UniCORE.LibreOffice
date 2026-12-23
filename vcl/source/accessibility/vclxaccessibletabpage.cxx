@@ -26,8 +26,7 @@
 #include <com/sun/star/datatransfer/clipboard/XFlushableClipboard.hpp>
 #include <com/sun/star/lang/IndexOutOfBoundsException.hpp>
 #include <comphelper/accessiblecontexthelper.hxx>
-#include <cppuhelper/supportsservice.hxx>
-#include <unotools/accessiblerelationsethelper.hxx>
+#include <comphelper/accessiblerelationsethelper.hxx>
 #include <vcl/accessibility/characterattributeshelper.hxx>
 #include <vcl/mnemonic.hxx>
 #include <vcl/svapp.hxx>
@@ -250,8 +249,7 @@ sal_Int64 VCLXAccessibleTabPage::implGetAccessibleChildCount()
     return nCount;
 }
 
-
-Reference< XAccessible > VCLXAccessibleTabPage::getAccessibleChild( sal_Int64 i )
+rtl::Reference<comphelper::OAccessible> VCLXAccessibleTabPage::GetAccessibleChild(sal_Int64 i)
 {
     OExternalLockGuard aGuard( this );
 
@@ -269,8 +267,7 @@ Reference< XAccessible > VCLXAccessibleTabPage::getAccessibleChild( sal_Int64 i 
     return pChild;
 }
 
-
-Reference< XAccessible > VCLXAccessibleTabPage::getAccessibleParent(  )
+rtl::Reference<comphelper::OAccessible> VCLXAccessibleTabPage::GetAccessibleParent()
 {
     OExternalLockGuard aGuard( this );
 
@@ -321,14 +318,6 @@ OUString VCLXAccessibleTabPage::getAccessibleName()
     return sName;
 }
 
-Reference< XAccessibleRelationSet > VCLXAccessibleTabPage::getAccessibleRelationSet(  )
-{
-    OExternalLockGuard aGuard( this );
-
-    return new utl::AccessibleRelationSetHelper;
-}
-
-
 sal_Int64 VCLXAccessibleTabPage::getAccessibleStateSet(  )
 {
     OExternalLockGuard aGuard( this );
@@ -354,25 +343,21 @@ Locale VCLXAccessibleTabPage::getLocale(  )
 
 // XAccessibleComponent
 
-
-Reference< XAccessible > VCLXAccessibleTabPage::getAccessibleAtPoint( const awt::Point& rPoint )
+rtl::Reference<comphelper::OAccessible>
+VCLXAccessibleTabPage::GetAccessibleAtPoint(const awt::Point& rPoint)
 {
     OExternalLockGuard aGuard( this );
 
     for ( sal_Int64 i = 0, nCount = getAccessibleChildCount(); i < nCount; ++i )
     {
-        Reference< XAccessible > xAcc = getAccessibleChild( i );
-        if ( xAcc.is() )
+        rtl::Reference<comphelper::OAccessible> pAcc = GetAccessibleChild(i);
+        if (pAcc.is())
         {
-            Reference< XAccessibleComponent > xComp( xAcc->getAccessibleContext(), UNO_QUERY );
-            if ( xComp.is() )
+            tools::Rectangle aRect = vcl::unohelper::ConvertToVCLRect(pAcc->getBounds());
+            Point aPos = vcl::unohelper::ConvertToVCLPoint(rPoint);
+            if (aRect.Contains(aPos))
             {
-                tools::Rectangle aRect = vcl::unohelper::ConvertToVCLRect(xComp->getBounds());
-                Point aPos = vcl::unohelper::ConvertToVCLPoint(rPoint);
-                if ( aRect.Contains( aPos ) )
-                {
-                    return xAcc;
-                }
+                return pAcc;
             }
         }
     }
@@ -390,40 +375,6 @@ void VCLXAccessibleTabPage::grabFocus(  )
         m_pTabControl->SelectTabPage( m_nPageId );
         m_pTabControl->GrabFocus();
     }
-}
-
-
-sal_Int32 VCLXAccessibleTabPage::getForeground( )
-{
-    OExternalLockGuard aGuard( this );
-
-    sal_Int32 nColor = 0;
-    Reference< XAccessible > xParent = getAccessibleParent();
-    if ( xParent.is() )
-    {
-        Reference< XAccessibleComponent > xParentComp( xParent->getAccessibleContext(), UNO_QUERY );
-        if ( xParentComp.is() )
-            nColor = xParentComp->getForeground();
-    }
-
-    return nColor;
-}
-
-
-sal_Int32 VCLXAccessibleTabPage::getBackground(  )
-{
-    OExternalLockGuard aGuard( this );
-
-    sal_Int32 nColor = 0;
-    Reference< XAccessible > xParent = getAccessibleParent();
-    if ( xParent.is() )
-    {
-        Reference< XAccessibleComponent > xParentComp( xParent->getAccessibleContext(), UNO_QUERY );
-        if ( xParentComp.is() )
-            nColor = xParentComp->getBackground();
-    }
-
-    return nColor;
 }
 
 // XAccessibleText

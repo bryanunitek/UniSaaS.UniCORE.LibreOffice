@@ -34,7 +34,7 @@
 #include <svx/dlgctrl.hxx>
 #include <svx/dialmgr.hxx>
 #include <com/sun/star/accessibility/AccessibleRelationType.hpp>
-#include <unotools/accessiblerelationsethelper.hxx>
+#include <comphelper/accessiblerelationsethelper.hxx>
 
 using namespace ::cppu;
 using namespace ::osl;
@@ -112,14 +112,15 @@ SvxRectCtlAccessibleContext::~SvxRectCtlAccessibleContext()
     ensureDisposed();
 }
 
-Reference< XAccessible > SAL_CALL SvxRectCtlAccessibleContext::getAccessibleAtPoint( const awt::Point& rPoint )
+rtl::Reference<comphelper::OAccessible>
+SvxRectCtlAccessibleContext::GetAccessibleAtPoint(const awt::Point& rPoint)
 {
     ::osl::MutexGuard           aGuard( m_aMutex );
 
     tools::Long nChild = mpRepr ? PointToIndex(mpRepr->GetApproxRPFromPixPt(rPoint)) : NOCHILDSELECTED;
 
     if (nChild != NOCHILDSELECTED)
-        return getAccessibleChild(nChild);
+        return GetAccessibleChild(nChild);
 
     return {};
 }
@@ -130,7 +131,8 @@ sal_Int64 SAL_CALL SvxRectCtlAccessibleContext::getAccessibleChildCount()
     return SvxRectCtl::NO_CHILDREN;
 }
 
-Reference< XAccessible > SAL_CALL SvxRectCtlAccessibleContext::getAccessibleChild( sal_Int64 nIndex )
+rtl::Reference<comphelper::OAccessible>
+SvxRectCtlAccessibleContext::GetAccessibleChild(sal_Int64 nIndex)
 {
     checkChildIndex( nIndex );
 
@@ -163,12 +165,12 @@ Reference< XAccessible > SAL_CALL SvxRectCtlAccessibleContext::getAccessibleChil
     return xChild;
 }
 
-Reference< XAccessible > SAL_CALL SvxRectCtlAccessibleContext::getAccessibleParent()
+rtl::Reference<comphelper::OAccessible> SvxRectCtlAccessibleContext::GetAccessibleParent()
 {
     ::osl::MutexGuard aGuard( m_aMutex );
     if (mpRepr)
         return mpRepr->getAccessibleParent();
-    return uno::Reference<css::accessibility::XAccessible>();
+    return {};
 }
 
 sal_Int16 SAL_CALL SvxRectCtlAccessibleContext::getAccessibleRole()
@@ -188,12 +190,13 @@ OUString SAL_CALL SvxRectCtlAccessibleContext::getAccessibleName()
     return msName;
 }
 
-Reference< XAccessibleRelationSet > SAL_CALL SvxRectCtlAccessibleContext::getAccessibleRelationSet()
+rtl::Reference<AccessibleRelationSetHelper>
+SvxRectCtlAccessibleContext::GetAccessibleRelationSet()
 {
     ::osl::MutexGuard   aGuard( m_aMutex );
     if (mpRepr)
         return mpRepr->get_accessible_relation_set();
-    return uno::Reference<css::accessibility::XAccessibleRelationSet>();
+    return {};
 }
 
 sal_Int64 SAL_CALL SvxRectCtlAccessibleContext::getAccessibleStateSet()
@@ -404,9 +407,10 @@ SvxRectCtlChildAccessibleContext::~SvxRectCtlChildAccessibleContext()
     ensureDisposed();
 }
 
-Reference< XAccessible > SAL_CALL SvxRectCtlChildAccessibleContext::getAccessibleAtPoint( const awt::Point& /*rPoint*/ )
+rtl::Reference<comphelper::OAccessible>
+SvxRectCtlChildAccessibleContext::GetAccessibleAtPoint(const awt::Point& /*rPoint*/)
 {
-    return Reference< XAccessible >();
+    return {};
 }
 
 void SAL_CALL SvxRectCtlChildAccessibleContext::grabFocus()
@@ -439,12 +443,13 @@ sal_Int64 SAL_CALL SvxRectCtlChildAccessibleContext::getAccessibleChildCount()
     return 0;
 }
 
-Reference< XAccessible > SAL_CALL SvxRectCtlChildAccessibleContext::getAccessibleChild( sal_Int64 /*nIndex*/ )
+rtl::Reference<comphelper::OAccessible>
+SvxRectCtlChildAccessibleContext::GetAccessibleChild(sal_Int64 /*nIndex*/)
 {
     throw lang::IndexOutOfBoundsException();
 }
 
-Reference< XAccessible > SAL_CALL SvxRectCtlChildAccessibleContext::getAccessibleParent()
+rtl::Reference<comphelper::OAccessible> SvxRectCtlChildAccessibleContext::GetAccessibleParent()
 {
     return mpParent;
 }
@@ -464,13 +469,14 @@ OUString SAL_CALL SvxRectCtlChildAccessibleContext::getAccessibleName()
     return msName;
 }
 
-Reference<XAccessibleRelationSet> SAL_CALL SvxRectCtlChildAccessibleContext::getAccessibleRelationSet()
+rtl::Reference<AccessibleRelationSetHelper>
+SvxRectCtlChildAccessibleContext::GetAccessibleRelationSet()
 {
-    rtl::Reference<utl::AccessibleRelationSetHelper> pRelationSetHelper = new utl::AccessibleRelationSetHelper;
+    rtl::Reference<AccessibleRelationSetHelper> pRelationSetHelper = new AccessibleRelationSetHelper;
     if (mpParent.is())
     {
-        uno::Sequence<uno::Reference<css::accessibility::XAccessible>> aSequence{ mpParent };
-        pRelationSetHelper->AddRelation(css::accessibility::AccessibleRelation(css::accessibility::AccessibleRelationType_MEMBER_OF, aSequence));
+        pRelationSetHelper->AddRelation(css::accessibility::AccessibleRelationType_MEMBER_OF,
+                                        { mpParent });
     }
 
     return pRelationSetHelper;

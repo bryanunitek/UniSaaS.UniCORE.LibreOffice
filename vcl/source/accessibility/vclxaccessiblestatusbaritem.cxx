@@ -26,8 +26,7 @@
 #include <com/sun/star/datatransfer/clipboard/XFlushableClipboard.hpp>
 #include <com/sun/star/lang/IndexOutOfBoundsException.hpp>
 #include <comphelper/accessiblecontexthelper.hxx>
-#include <cppuhelper/supportsservice.hxx>
-#include <unotools/accessiblerelationsethelper.hxx>
+#include <comphelper/accessiblerelationsethelper.hxx>
 #include <vcl/accessibility/characterattributeshelper.hxx>
 #include <vcl/ctrl.hxx>
 #include <vcl/svapp.hxx>
@@ -196,14 +195,12 @@ sal_Int64 VCLXAccessibleStatusBarItem::getAccessibleChildCount()
     return 0;
 }
 
-
-Reference< XAccessible > VCLXAccessibleStatusBarItem::getAccessibleChild( sal_Int64 )
+rtl::Reference<comphelper::OAccessible> VCLXAccessibleStatusBarItem::GetAccessibleChild(sal_Int64)
 {
     throw IndexOutOfBoundsException();
 }
 
-
-Reference< XAccessible > VCLXAccessibleStatusBarItem::getAccessibleParent(  )
+rtl::Reference<comphelper::OAccessible> VCLXAccessibleStatusBarItem::GetAccessibleParent()
 {
     OExternalLockGuard aGuard( this );
 
@@ -253,15 +250,6 @@ OUString VCLXAccessibleStatusBarItem::getAccessibleName(  )
     return GetItemName();
 }
 
-
-Reference< XAccessibleRelationSet > VCLXAccessibleStatusBarItem::getAccessibleRelationSet(  )
-{
-    OExternalLockGuard aGuard( this );
-
-    return new utl::AccessibleRelationSetHelper;
-}
-
-
 sal_Int64 VCLXAccessibleStatusBarItem::getAccessibleStateSet(  )
 {
     OExternalLockGuard aGuard( this );
@@ -284,15 +272,12 @@ Locale VCLXAccessibleStatusBarItem::getLocale(  )
     return Application::GetSettings().GetLanguageTag().getLocale();
 }
 
-
-// XAccessibleComponent
-
-
-Reference< XAccessible > VCLXAccessibleStatusBarItem::getAccessibleAtPoint( const awt::Point& )
+rtl::Reference<comphelper::OAccessible>
+VCLXAccessibleStatusBarItem::GetAccessibleAtPoint(const awt::Point&)
 {
     OExternalLockGuard aGuard( this );
 
-    return Reference< XAccessible >();
+    return {};
 }
 
 
@@ -300,41 +285,6 @@ void VCLXAccessibleStatusBarItem::grabFocus(  )
 {
     // no focus for status bar items
 }
-
-
-sal_Int32 VCLXAccessibleStatusBarItem::getForeground(   )
-{
-    OExternalLockGuard aGuard( this );
-
-    sal_Int32 nColor = 0;
-    Reference< XAccessible > xParent = getAccessibleParent();
-    if ( xParent.is() )
-    {
-        Reference< XAccessibleComponent > xParentComp( xParent->getAccessibleContext(), UNO_QUERY );
-        if ( xParentComp.is() )
-            nColor = xParentComp->getForeground();
-    }
-
-    return nColor;
-}
-
-
-sal_Int32 VCLXAccessibleStatusBarItem::getBackground(  )
-{
-    OExternalLockGuard aGuard( this );
-
-    sal_Int32 nColor = 0;
-    Reference< XAccessible > xParent = getAccessibleParent();
-    if ( xParent.is() )
-    {
-        Reference< XAccessibleComponent > xParentComp( xParent->getAccessibleContext(), UNO_QUERY );
-        if ( xParentComp.is() )
-            nColor = xParentComp->getBackground();
-    }
-
-    return nColor;
-}
-
 
 // XAccessibleExtendedComponent
 

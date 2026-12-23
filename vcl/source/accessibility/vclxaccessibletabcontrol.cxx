@@ -30,7 +30,6 @@
 #include <vcl/tabpage.hxx>
 #include <vcl/vclevent.hxx>
 
-#include <vector>
 
 using namespace ::com::sun::star;
 using namespace ::com::sun::star::uno;
@@ -297,8 +296,7 @@ sal_Int64 VCLXAccessibleTabControl::getAccessibleChildCount()
     return m_aAccessibleChildren.size();
 }
 
-
-Reference< XAccessible > VCLXAccessibleTabControl::getAccessibleChild( sal_Int64 i )
+rtl::Reference<comphelper::OAccessible> VCLXAccessibleTabControl::GetAccessibleChild(sal_Int64 i)
 {
     OExternalLockGuard aGuard( this );
 
@@ -308,7 +306,7 @@ Reference< XAccessible > VCLXAccessibleTabControl::getAccessibleChild( sal_Int64
     return implGetAccessibleChild( i );
 }
 
-Reference< XAccessible > VCLXAccessibleTabControl::implGetAccessibleChild( sal_Int64 i )
+rtl::Reference<VCLXAccessibleTabPage> VCLXAccessibleTabControl::implGetAccessibleChild(sal_Int64 i)
 {
     rtl::Reference< VCLXAccessibleTabPage > xChild = m_aAccessibleChildren[i];
     if ( !xChild.is() )

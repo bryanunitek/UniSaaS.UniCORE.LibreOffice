@@ -23,7 +23,6 @@
 #include <com/sun/star/accessibility/AccessibleRelationType.hpp>
 #include <com/sun/star/lang/IndexOutOfBoundsException.hpp>
 #include <comphelper/accessiblecontexthelper.hxx>
-#include <cppuhelper/supportsservice.hxx>
 #include <i18nlangtag/languagetag.hxx>
 #include <vcl/accessibility/vclxaccessiblecomponent.hxx>
 #include <vcl/toolkit/dialog.hxx>
@@ -33,7 +32,7 @@
 #include <vcl/settings.hxx>
 #include <vcl/unohelp.hxx>
 #include <tools/debug.hxx>
-#include <unotools/accessiblerelationsethelper.hxx>
+#include <comphelper/accessiblerelationsethelper.hxx>
 #include <vcl/svapp.hxx>
 #include <vcl/menu.hxx>
 
@@ -348,7 +347,7 @@ void VCLXAccessibleComponent::disposing()
 
 vcl::Window* VCLXAccessibleComponent::GetWindow() const { return m_xWindow; }
 
-void VCLXAccessibleComponent::FillAccessibleRelationSet( utl::AccessibleRelationSetHelper& rRelationSet )
+void VCLXAccessibleComponent::FillAccessibleRelationSet( AccessibleRelationSetHelper& rRelationSet )
 {
     VclPtr<vcl::Window> pWindow = GetWindow();
     if ( !pWindow )
@@ -357,22 +356,22 @@ void VCLXAccessibleComponent::FillAccessibleRelationSet( utl::AccessibleRelation
     vcl::Window *pLabeledBy = pWindow->GetAccessibleRelationLabeledBy();
     if ( pLabeledBy && pLabeledBy != pWindow )
     {
-        uno::Sequence<uno::Reference<css::accessibility::XAccessible>> aSequence { pLabeledBy->GetAccessible() };
-        rRelationSet.AddRelation(accessibility::AccessibleRelation(accessibility::AccessibleRelationType_LABELED_BY, aSequence));
+        rRelationSet.AddRelation(accessibility::AccessibleRelationType_LABELED_BY,
+                                 { pLabeledBy->GetAccessible() });
     }
 
     vcl::Window* pLabelFor = pWindow->GetAccessibleRelationLabelFor();
     if ( pLabelFor && pLabelFor != pWindow )
     {
-        uno::Sequence<uno::Reference<css::accessibility::XAccessible>> aSequence { pLabelFor->GetAccessible() };
-        rRelationSet.AddRelation(accessibility::AccessibleRelation(accessibility::AccessibleRelationType_LABEL_FOR, aSequence));
+        rRelationSet.AddRelation(accessibility::AccessibleRelationType_LABEL_FOR,
+                                 { pLabelFor->GetAccessible() });
     }
 
     vcl::Window* pMemberOf = pWindow->GetAccessibleRelationMemberOf();
     if ( pMemberOf && pMemberOf != pWindow )
     {
-        uno::Sequence<uno::Reference<css::accessibility::XAccessible>> aSequence { pMemberOf->GetAccessible() };
-        rRelationSet.AddRelation(accessibility::AccessibleRelation(accessibility::AccessibleRelationType_MEMBER_OF, aSequence));
+        rRelationSet.AddRelation(accessibility::AccessibleRelationType_MEMBER_OF,
+                                 { pMemberOf->GetAccessible() });
     }
 }
 
@@ -494,25 +493,24 @@ sal_Int64 VCLXAccessibleComponent::getAccessibleChildCount()
     return nChildren;
 }
 
-uno::Reference< accessibility::XAccessible > VCLXAccessibleComponent::getAccessibleChild( sal_Int64 i )
+rtl::Reference<comphelper::OAccessible> VCLXAccessibleComponent::GetAccessibleChild(sal_Int64 i)
 {
     OExternalLockGuard aGuard( this );
 
     if ( i >= getAccessibleChildCount() )
         throw lang::IndexOutOfBoundsException();
 
-    uno::Reference< accessibility::XAccessible > xAcc;
     if ( GetWindow() )
     {
         vcl::Window* pChild = GetWindow()->GetAccessibleChildWindow( static_cast<sal_uInt16>(i) );
         if ( pChild )
-            xAcc = pChild->GetAccessible();
+            return pChild->GetAccessible();
     }
 
-    return xAcc;
+    return {};
 }
 
-uno::Reference< accessibility::XAccessible > VCLXAccessibleComponent::getAccessibleParent(  )
+rtl::Reference<comphelper::OAccessible> VCLXAccessibleComponent::GetAccessibleParent()
 {
     OExternalLockGuard aGuard( this );
 
@@ -578,11 +576,11 @@ OUString VCLXAccessibleComponent::getAccessibleId(  )
     return aId;
 }
 
-uno::Reference< accessibility::XAccessibleRelationSet > VCLXAccessibleComponent::getAccessibleRelationSet(  )
+rtl::Reference<AccessibleRelationSetHelper> VCLXAccessibleComponent::GetAccessibleRelationSet()
 {
     OExternalLockGuard aGuard( this );
 
-    rtl::Reference<utl::AccessibleRelationSetHelper> pRelationSetHelper = new utl::AccessibleRelationSetHelper;
+    rtl::Reference<AccessibleRelationSetHelper> pRelationSetHelper = new AccessibleRelationSetHelper;
     FillAccessibleRelationSet( *pRelationSetHelper );
     return pRelationSetHelper;
 }
@@ -603,31 +601,28 @@ lang::Locale VCLXAccessibleComponent::getLocale()
     return Application::GetSettings().GetLanguageTag().getLocale();
 }
 
-uno::Reference< accessibility::XAccessible > VCLXAccessibleComponent::getAccessibleAtPoint( const awt::Point& rPoint )
+rtl::Reference<comphelper::OAccessible>
+VCLXAccessibleComponent::GetAccessibleAtPoint(const awt::Point& rPoint)
 {
     OExternalLockGuard aGuard( this );
 
-    uno::Reference< accessibility::XAccessible > xChild;
+    rtl::Reference<comphelper::OAccessible> pChild;
     for ( sal_Int64 i = 0, nCount = getAccessibleChildCount(); i < nCount; ++i )
     {
-        uno::Reference< accessibility::XAccessible > xAcc = getAccessibleChild( i );
-        if ( xAcc.is() )
+        rtl::Reference<comphelper::OAccessible> pAcc = GetAccessibleChild(i);
+        if (pAcc.is())
         {
-            uno::Reference< accessibility::XAccessibleComponent > xComp( xAcc->getAccessibleContext(), uno::UNO_QUERY );
-            if ( xComp.is() )
+            tools::Rectangle aRect = vcl::unohelper::ConvertToVCLRect(pAcc->getBounds());
+            Point aPos = vcl::unohelper::ConvertToVCLPoint(rPoint);
+            if (aRect.Contains(aPos))
             {
-                tools::Rectangle aRect = vcl::unohelper::ConvertToVCLRect(xComp->getBounds());
-                Point aPos = vcl::unohelper::ConvertToVCLPoint(rPoint);
-                if ( aRect.Contains( aPos ) )
-                {
-                    xChild = std::move(xAcc);
-                    break;
-                }
+                pChild = std::move(pAcc);
+                break;
             }
         }
     }
 
-    return xChild;
+    return pChild;
 }
 
 // accessibility::XAccessibleComponent

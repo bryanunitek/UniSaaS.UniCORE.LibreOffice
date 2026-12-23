@@ -135,8 +135,8 @@ sal_Int64 SAL_CALL SwAccessibleDocumentBase::getAccessibleChildCount()
     return nChildren;
 }
 
-uno::Reference< XAccessible> SAL_CALL
-    SwAccessibleDocumentBase::getAccessibleChild( sal_Int64 nIndex )
+rtl::Reference<comphelper::OAccessible>
+SwAccessibleDocumentBase::GetAccessibleChild(sal_Int64 nIndex)
 {
     SolarMutexGuard aGuard;
 
@@ -150,10 +150,10 @@ uno::Reference< XAccessible> SAL_CALL
         }
     }
 
-    return SwAccessibleContext::getAccessibleChild( nIndex );
+    return SwAccessibleContext::GetAccessibleChild(nIndex);
 }
 
-uno::Reference< XAccessible> SAL_CALL SwAccessibleDocumentBase::getAccessibleParent()
+rtl::Reference<comphelper::OAccessible> SwAccessibleDocumentBase::GetAccessibleParent()
 {
     return mpParent;
 }
@@ -247,8 +247,8 @@ css::awt::Point SAL_CALL SwAccessibleDocumentBase::getLocationOnScreen()
     return aLoc;
 }
 
-uno::Reference< XAccessible > SAL_CALL SwAccessibleDocumentBase::getAccessibleAtPoint(
-                const awt::Point& aPoint )
+rtl::Reference<comphelper::OAccessible>
+SwAccessibleDocumentBase::GetAccessibleAtPoint(const awt::Point& aPoint)
 {
     SolarMutexGuard aGuard;
 
@@ -269,7 +269,7 @@ uno::Reference< XAccessible > SAL_CALL SwAccessibleDocumentBase::getAccessibleAt
             return mpChildWin->GetAccessible();
     }
 
-    return SwAccessibleContext::getAccessibleAtPoint( aPoint );
+    return SwAccessibleContext::GetAccessibleAtPoint(aPoint);
 }
 
 // SwAccessibleDocument

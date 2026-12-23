@@ -160,14 +160,13 @@ protected:
      */
     void KillAllChildren();
 
-    /** Is called from getAccessibleChild(). Before this method is called, an
+    /** Is called from GetAccessibleChild(). Before this method is called, an
         update of children is done if necessary.
 
         @throws css::lang::IndexOutOfBoundsException
         @throws css::uno::RuntimeException
      */
-    virtual css::uno::Reference< css::accessibility::XAccessible >
-        ImplGetAccessibleChildById( sal_Int64 i ) const;
+    virtual rtl::Reference<comphelper::OAccessible> ImplGetAccessibleChildById(sal_Int64 i) const;
 
     /** Is called from getAccessibleChildCount(). Before this method is called,
         an update of children is done if necessary.
@@ -185,18 +184,14 @@ protected:
 
     // ________ XAccessibleContext ________
     virtual sal_Int64 SAL_CALL getAccessibleChildCount() override;
-    virtual css::uno::Reference< css::accessibility::XAccessible > SAL_CALL
-        getAccessibleChild( sal_Int64 i ) override;
-    virtual css::uno::Reference< css::accessibility::XAccessible > SAL_CALL
-        getAccessibleParent() override;
+    virtual rtl::Reference<comphelper::OAccessible> GetAccessibleChild(sal_Int64 i) override;
+    virtual rtl::Reference<comphelper::OAccessible> GetAccessibleParent() override;
     virtual sal_Int64 SAL_CALL getAccessibleIndexInParent() override;
     /// @return AccessibleRole.SHAPE
     virtual sal_Int16 SAL_CALL getAccessibleRole() override;
     // has to be implemented by derived classes
 //     virtual OUString SAL_CALL getAccessibleName()
 //         throw (css::uno::RuntimeException);
-    virtual css::uno::Reference< css::accessibility::XAccessibleRelationSet > SAL_CALL
-        getAccessibleRelationSet() override;
     virtual sal_Int64 SAL_CALL getAccessibleStateSet() override;
     virtual css::lang::Locale SAL_CALL getLocale() override;
     // has to be implemented by derived classes
@@ -207,8 +202,8 @@ protected:
     virtual css::awt::Rectangle implGetBounds() override;
 
     // ________ XAccessibleComponent ________
-    virtual css::uno::Reference< css::accessibility::XAccessible > SAL_CALL
-        getAccessibleAtPoint( const css::awt::Point& aPoint ) override;
+    virtual rtl::Reference<comphelper::OAccessible>
+    GetAccessibleAtPoint(const css::awt::Point& aPoint) override;
     virtual void SAL_CALL grabFocus() override;
     virtual sal_Int32 SAL_CALL getForeground() override;
     virtual sal_Int32 SAL_CALL getBackground() override;

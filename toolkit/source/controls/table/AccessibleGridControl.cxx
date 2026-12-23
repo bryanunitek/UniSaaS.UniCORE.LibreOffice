@@ -81,46 +81,40 @@ sal_Int64 SAL_CALL AccessibleGridControl::getAccessibleChildCount()
     return implGetAccessibleChildCount();
 }
 
-
-css::uno::Reference< css::accessibility::XAccessible > SAL_CALL
-AccessibleGridControl::getAccessibleChild( sal_Int64 nChildIndex )
+rtl::Reference<comphelper::OAccessible>
+AccessibleGridControl::GetAccessibleChild(sal_Int64 nChildIndex)
 {
     SolarMutexGuard aSolarGuard;
 
     if (nChildIndex<0 || nChildIndex>=implGetAccessibleChildCount())
         throw IndexOutOfBoundsException();
 
-    css::uno::Reference< css::accessibility::XAccessible > xChild;
-    if (isAlive())
+    if (!isAlive())
+        return {};
+
+    if (nChildIndex == 0 && m_rTable.HasColumnHeader())
     {
-        if (nChildIndex == 0 && m_rTable.HasColumnHeader())
+        if (!m_xColumnHeaderBar.is())
         {
-            if(!m_xColumnHeaderBar.is())
-            {
-                m_xColumnHeaderBar = new AccessibleGridControlHeader(
-                    this, m_rTable, AccessibleTableControlObjType::COLUMNHEADERBAR);
-            }
-            xChild = m_xColumnHeaderBar.get();
+            m_xColumnHeaderBar = new AccessibleGridControlHeader(
+                this, m_rTable, AccessibleTableControlObjType::COLUMNHEADERBAR);
         }
-        else if (m_rTable.HasRowHeader() && (nChildIndex == 1 || nChildIndex == 0))
-        {
-            if(!m_xRowHeaderBar.is())
-            {
-                m_xRowHeaderBar = new AccessibleGridControlHeader(
-                    this, m_rTable, AccessibleTableControlObjType::ROWHEADERBAR);
-            }
-            xChild = m_xRowHeaderBar.get();
-        }
-        else
-        {
-            if(!m_xTable.is())
-            {
-                m_xTable = new AccessibleGridControlTable(this, m_rTable);
-            }
-            xChild = m_xTable.get();
-        }
+        return m_xColumnHeaderBar;
     }
-    return xChild;
+
+    if (m_rTable.HasRowHeader() && (nChildIndex == 1 || nChildIndex == 0))
+    {
+        if (!m_xRowHeaderBar.is())
+        {
+            m_xRowHeaderBar = new AccessibleGridControlHeader(
+                this, m_rTable, AccessibleTableControlObjType::ROWHEADERBAR);
+        }
+        return m_xRowHeaderBar;
+    }
+
+    if (!m_xTable.is())
+        m_xTable = new AccessibleGridControlTable(this, m_rTable);
+    return m_xTable;
 }
 
 
@@ -132,11 +126,8 @@ sal_Int16 SAL_CALL AccessibleGridControl::getAccessibleRole()
     return AccessibleRole::PANEL;
 }
 
-
-// css::accessibility::XAccessibleComponent -------------------------------------------------------
-
-css::uno::Reference< css::accessibility::XAccessible > SAL_CALL
-AccessibleGridControl::getAccessibleAtPoint( const awt::Point& rPoint )
+rtl::Reference<comphelper::OAccessible>
+AccessibleGridControl::GetAccessibleAtPoint(const awt::Point& rPoint)
 {
     SolarMutexGuard aSolarGuard;
     ensureAlive();
@@ -147,13 +138,10 @@ AccessibleGridControl::getAccessibleAtPoint( const awt::Point& rPoint )
     const sal_Int64 nChildCount = implGetAccessibleChildCount();
     for (sal_Int64 nIndex = 0; nIndex < nChildCount; ++nIndex)
     {
-        css::uno::Reference<css::accessibility::XAccessible> xCurrChild = getAccessibleChild(nIndex);
-        css::uno::Reference<css::accessibility::XAccessibleComponent> xCurrChildComp(
-            xCurrChild, uno::UNO_QUERY);
-
-        if (xCurrChildComp.is()
-            && vcl::unohelper::ConvertToVCLRect(xCurrChildComp->getBounds()).Contains(aPoint))
-            return xCurrChild;
+        rtl::Reference<comphelper::OAccessible> pCurrChild = GetAccessibleChild(nIndex);
+        if (pCurrChild.is()
+            && vcl::unohelper::ConvertToVCLRect(pCurrChild->getBounds()).Contains(aPoint))
+            return pCurrChild;
     }
     return nullptr;
 }

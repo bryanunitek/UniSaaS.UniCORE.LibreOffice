@@ -20,7 +20,6 @@
 #include <accessibility/accessiblelistboxentry.hxx>
 #include <accessibility/accessiblelistbox.hxx>
 #include <vcl/toolkit/treelistbox.hxx>
-#include <vcl/toolkit/viewdataentry.hxx>
 #include <com/sun/star/awt/Rectangle.hpp>
 #include <com/sun/star/accessibility/AccessibleEventId.hpp>
 #include <com/sun/star/accessibility/AccessibleRelationType.hpp>
@@ -28,13 +27,12 @@
 #include <com/sun/star/accessibility/AccessibleStateType.hpp>
 #include <com/sun/star/datatransfer/clipboard/XClipboard.hpp>
 #include <com/sun/star/lang/IndexOutOfBoundsException.hpp>
+#include <comphelper/accessiblerelationsethelper.hxx>
 #include <i18nlangtag/languagetag.hxx>
 #include <vcl/svapp.hxx>
 #include <vcl/settings.hxx>
 #include <vcl/unohelp.hxx>
 #include <vcl/unohelp2.hxx>
-#include <unotools/accessiblerelationsethelper.hxx>
-#include <cppuhelper/supportsservice.hxx>
 #include <svdata.hxx>
 #include <strings.hrc>
 
@@ -206,7 +204,7 @@ sal_Int64 SAL_CALL AccessibleListBoxEntry::getAccessibleChildCount(  )
     return nCount;
 }
 
-Reference< XAccessible > SAL_CALL AccessibleListBoxEntry::getAccessibleChild( sal_Int64 i )
+rtl::Reference<comphelper::OAccessible> AccessibleListBoxEntry::GetAccessibleChild(sal_Int64 i)
 {
     SolarMutexGuard aSolarGuard;
     ::osl::MutexGuard aGuard( m_aMutex );
@@ -255,8 +253,7 @@ rtl::Reference<comphelper::OAccessible> AccessibleListBoxEntry::implGetParentAcc
     return pParent;
 }
 
-
-Reference< XAccessible > SAL_CALL AccessibleListBoxEntry::getAccessibleParent(  )
+rtl::Reference<comphelper::OAccessible> AccessibleListBoxEntry::GetAccessibleParent()
 {
     SolarMutexGuard aSolarGuard;
     ::osl::MutexGuard aGuard( m_aMutex );
@@ -357,7 +354,7 @@ OUString SAL_CALL AccessibleListBoxEntry::getAccessibleName(  )
     return implGetText();
 }
 
-Reference< XAccessibleRelationSet > SAL_CALL AccessibleListBoxEntry::getAccessibleRelationSet(  )
+rtl::Reference<AccessibleRelationSetHelper> AccessibleListBoxEntry::GetAccessibleRelationSet()
 {
     rtl::Reference<comphelper::OAccessible> pParent;
     if ( m_aEntryPath.size() > 1 ) // not a root entry
@@ -365,10 +362,8 @@ Reference< XAccessibleRelationSet > SAL_CALL AccessibleListBoxEntry::getAccessib
     if (!pParent.is())
         return nullptr;
 
-    rtl::Reference<utl::AccessibleRelationSetHelper> pRelationSetHelper = new utl::AccessibleRelationSetHelper;
-    Sequence<Reference<XAccessible>> aSequence{ pParent };
-    pRelationSetHelper->AddRelation(
-        AccessibleRelation( AccessibleRelationType_NODE_CHILD_OF, aSequence ) );
+    rtl::Reference<AccessibleRelationSetHelper> pRelationSetHelper = new AccessibleRelationSetHelper;
+    pRelationSetHelper->AddRelation(AccessibleRelationType_NODE_CHILD_OF, { pParent });
     return pRelationSetHelper;
 }
 
@@ -441,9 +436,8 @@ Locale SAL_CALL AccessibleListBoxEntry::getLocale(  )
     return implGetLocale();
 }
 
-// XAccessibleComponent
-
-Reference< XAccessible > SAL_CALL AccessibleListBoxEntry::getAccessibleAtPoint( const awt::Point& _aPoint )
+rtl::Reference<comphelper::OAccessible>
+AccessibleListBoxEntry::GetAccessibleAtPoint(const awt::Point& _aPoint)
 {
     SolarMutexGuard aSolarGuard;
     ::osl::MutexGuard aGuard( m_aMutex );
@@ -452,7 +446,8 @@ Reference< XAccessible > SAL_CALL AccessibleListBoxEntry::getAccessibleAtPoint( 
     SvTreeListEntry* pEntry
         = m_pTreeListBox->GetEntry(vcl::unohelper::ConvertToVCLPoint(_aPoint));
     if ( !pEntry )
-        throw RuntimeException(u"AccessibleListBoxEntry::getAccessibleAtPoint - pEntry cannot be empty!"_ustr);
+        throw RuntimeException(
+            u"AccessibleListBoxEntry::GetAccessibleAtPoint - pEntry cannot be empty!"_ustr);
 
     rtl::Reference<AccessibleListBox> xListBox(m_wListBox);
     assert(xListBox.is());
@@ -468,40 +463,6 @@ Reference< XAccessible > SAL_CALL AccessibleListBoxEntry::getAccessibleAtPoint( 
 void SAL_CALL AccessibleListBoxEntry::grabFocus(  )
 {
     // do nothing, because no focus for each item
-}
-
-sal_Int32 AccessibleListBoxEntry::getForeground(    )
-{
-    SolarMutexGuard aSolarGuard;
-    ::osl::MutexGuard aGuard( m_aMutex );
-
-    sal_Int32 nColor = 0;
-    Reference< XAccessible > xParent = getAccessibleParent();
-    if ( xParent.is() )
-    {
-        Reference< XAccessibleComponent > xParentComp( xParent->getAccessibleContext(), UNO_QUERY );
-        if ( xParentComp.is() )
-            nColor = xParentComp->getForeground();
-    }
-
-    return nColor;
-}
-
-sal_Int32 AccessibleListBoxEntry::getBackground(  )
-{
-    SolarMutexGuard aSolarGuard;
-    ::osl::MutexGuard aGuard( m_aMutex );
-
-    sal_Int32 nColor = 0;
-    Reference< XAccessible > xParent = getAccessibleParent();
-    if ( xParent.is() )
-    {
-        Reference< XAccessibleComponent > xParentComp( xParent->getAccessibleContext(), UNO_QUERY );
-        if ( xParentComp.is() )
-            nColor = xParentComp->getBackground();
-    }
-
-    return nColor;
 }
 
 // XAccessibleText

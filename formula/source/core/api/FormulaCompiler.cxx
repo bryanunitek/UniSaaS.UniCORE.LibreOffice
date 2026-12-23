@@ -60,15 +60,6 @@ class FormulaCompilerRecursionGuard
         ~FormulaCompilerRecursionGuard() { --rRecursion; }
 };
 
-// True when the opcode needs an operand after it: the prefix unary
-// and binary operators. The postfix # is excluded, as its operand
-// comes before it, so a binary operator may follow it.
-bool isOperatorExpectingOperand(OpCode eOp)
-{
-    return (isBinaryOperatorOpCode(eOp) || isUnaryOperatorOpCode(eOp))
-           && eOp != ocSpill;
-}
-
 // True when the built-in function can be passed as a value, written as its
 // name without parentheses. TRUE and FALSE without parentheses are the
 // logical constants.
@@ -771,9 +762,13 @@ void FormulaCompiler::OpCodeMap::putOpCode( const OUString & rStr, const OpCode 
                     bPutOp = true;
                     bRemoveFromMap = (mpTable[ocArrayRowSep] != mpTable[eOp] && mpTable[ocSep] != mpTable[eOp]);
                 break;
+                // Keep the "|" in map, so an inline array written with it
+                // reads the same under every array row separator.
                 case ocArrayRowSep:
                     bPutOp = true;
-                    bRemoveFromMap = (mpTable[ocArrayColSep] != mpTable[eOp] && mpTable[ocSep] != mpTable[eOp]);
+                    bRemoveFromMap = (mpTable[eOp] != "|" &&
+                            mpTable[ocArrayColSep] != mpTable[eOp] &&
+                            mpTable[ocSep] != mpTable[eOp]);
                 break;
                 // For ocSep keep the ";" in map but remove any other if it is
                 // not used for ocArrayColSep or ocArrayRowSep.
@@ -829,7 +824,7 @@ void FormulaCompiler::OpCodeMap::putOpCode( const OUString & rStr, const OpCode 
         // Case preserving opcode -> string, upper string -> opcode
         if (bRemoveFromMap)
         {
-            OUString aUpper( pCharClass ? pCharClass->uppercase( mpTable[eOp]) : rStr.toAsciiUpperCase());
+            OUString aUpper = pCharClass ? pCharClass->uppercase(mpTable[eOp]) : mpTable[eOp].toAsciiUpperCase();
             // Ensure we remove a mapping only for the requested OpCode.
             OpCodeHashMap::const_iterator it( maHashMap.find( aUpper));
             if (it != maHashMap.end() && (*it).second == eOp)
@@ -1529,6 +1524,9 @@ FormulaError FormulaCompiler::GetErrorConstant( const OUString& rName ) const
             case ocErrSpill:
                 nError = FormulaError::Spill;
                 break;
+            case ocErrCalculation:
+                nError = FormulaError::Calculation;
+                break;
             default:
                 ;   // nothing
         }
@@ -1586,6 +1584,9 @@ void FormulaCompiler::AppendErrorConstant( OUStringBuffer& rBuffer, FormulaError
             break;
         case FormulaError::Spill:
             eOp = ocErrSpill;
+            break;
+        case FormulaError::Calculation:
+            eOp = ocErrCalculation;
             break;
         default:
             {

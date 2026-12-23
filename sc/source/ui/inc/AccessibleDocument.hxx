@@ -26,16 +26,12 @@
 #include <cppuhelper/implbase3.hxx>
 #include <svx/IAccessibleViewForwarder.hxx>
 
+class AccessibleRelationSetHelper;
 class ScTabViewShell;
 class ScAccessibleSpreadsheet;
 class ScChildrenShapes;
 class ScAccessibleEditObject;
 class VclWindowEvent;
-
-namespace utl
-{
-    class AccessibleRelationSetHelper;
-}
 
 class ScAccessibleDocument final
     : public cppu::ImplInheritanceHelper<ScAccessibleDocumentBase,
@@ -67,9 +63,8 @@ public:
 
     ///=====  XAccessibleComponent  ============================================
 
-    virtual css::uno::Reference< css::accessibility::XAccessible >
-        SAL_CALL getAccessibleAtPoint(
-        const css::awt::Point& rPoint ) override;
+    virtual rtl::Reference<comphelper::OAccessible>
+    GetAccessibleAtPoint(const css::awt::Point& rPoint) override;
 
     virtual void SAL_CALL grabFocus(  ) override;
 
@@ -80,8 +75,7 @@ public:
         getAccessibleChildCount() override;
 
     /// Return the specified child or NULL if index is invalid.
-    virtual css::uno::Reference< css::accessibility::XAccessible> SAL_CALL
-        getAccessibleChild(sal_Int64 nIndex) override;
+    virtual rtl::Reference<comphelper::OAccessible> GetAccessibleChild(sal_Int64 nIndex) override;
 
     /// Return the set of current states.
     virtual sal_Int64 SAL_CALL
@@ -156,7 +150,7 @@ public:
 
     ///======== internal =====================================================
 
-    rtl::Reference<utl::AccessibleRelationSetHelper> GetRelationSet(const ScAddress* pAddress) const;
+    rtl::Reference<AccessibleRelationSetHelper> GetRelationSet(const ScAddress* pAddress) const;
 
     rtl::Reference<ScAccessibleSpreadsheet> GetAccessibleSpreadsheet();
 

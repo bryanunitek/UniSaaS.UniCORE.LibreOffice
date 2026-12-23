@@ -48,6 +48,7 @@
 #include <scitems.hxx>
 #include <global.hxx>
 #include <dbdata.hxx>
+#include <brdcst.hxx>
 #include <formulacell.hxx>
 #include <callform.hxx>
 #include <addincol.hxx>
@@ -3564,6 +3565,9 @@ void ScInterpreter::ScTableOp()
         mrDoc.SetTableOpDirty( ScRange(aTableOp.aOld1) );
         if ( nParamCount == 5 )
             mrDoc.SetTableOpDirty( ScRange(aTableOp.aOld2) );
+        // Each row of the table is a new calculation of the model, so volatile cells and the
+        // cells that depend on them are calculated again even if they don't read an input cell.
+        mrDoc.AreaBroadcast(ScHint(SfxHintId::ScTableOpDirty, BCA_BRDCST_ALWAYS));
     }
     aTableOp.bCollectNotifications = false;
 
@@ -3879,6 +3883,7 @@ bool IsErrFunc(OpCode oc)
         case ocIfs_MS:
         case ocSwitch_MS:
         case ocXLookup:
+        case ocPercentOf:       // turns any error in its data into #NUM!
             return true;
         default:
             return false;
@@ -3945,6 +3950,7 @@ void ScInterpreter::DispatchOpCode( OpCode eOp )
         case ocTextBefore       : ScTextBefore();               break;
         case ocTextSplit        : ScTextSplit();                break;
         case ocArrayToText      : ScArrayToText();              break;
+        case ocValueToText      : ScValueToText();              break;
         case ocToCol            : ScToCol();                    break;
         case ocToRow            : ScToRow();                    break;
         case ocUnique           : ScUnique();                   break;
@@ -4075,6 +4081,7 @@ void ScInterpreter::DispatchOpCode( OpCode eOp )
         case ocMax              : ScMax();                      break;
         case ocMaxA             : ScMax( true );                break;
         case ocSum              : ScSum();                      break;
+        case ocPercentOf        : ScPercentOf();                break;
         case ocProduct          : ScProduct();                  break;
         case ocNPV              : ScNPV();                      break;
         case ocIRR              : ScIRR();                      break;

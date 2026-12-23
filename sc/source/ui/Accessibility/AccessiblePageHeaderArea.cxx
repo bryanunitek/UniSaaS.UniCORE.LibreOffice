@@ -89,10 +89,9 @@ void ScAccessiblePageHeaderArea::Notify( SfxBroadcaster& rBC, const SfxHint& rHi
     }
     ScAccessibleContextBase::Notify(rBC, rHint);
 }
-    //=====  XAccessibleComponent  ============================================
 
-uno::Reference< XAccessible > SAL_CALL ScAccessiblePageHeaderArea::getAccessibleAtPoint(
-        const awt::Point& rPoint )
+rtl::Reference<comphelper::OAccessible>
+ScAccessiblePageHeaderArea::GetAccessibleAtPoint(const awt::Point& rPoint)
 {
     rtl::Reference<comphelper::OAccessible> pRet;
     if (containsPoint(rPoint))
@@ -121,8 +120,8 @@ sal_Int64 SAL_CALL
     return mpTextHelper->GetChildCount();
 }
 
-uno::Reference< XAccessible > SAL_CALL
-    ScAccessiblePageHeaderArea::getAccessibleChild(sal_Int64 nIndex)
+rtl::Reference<comphelper::OAccessible>
+ScAccessiblePageHeaderArea::GetAccessibleChild(sal_Int64 nIndex)
 {
     SolarMutexGuard aGuard;
     ensureAlive();

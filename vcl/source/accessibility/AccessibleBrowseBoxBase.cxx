@@ -19,14 +19,13 @@
 
 #include <utility>
 #include <vcl/accessibletableprovider.hxx>
-#include <cppuhelper/supportsservice.hxx>
 
 #include <com/sun/star/accessibility/AccessibleEventId.hpp>
 #include <com/sun/star/accessibility/AccessibleRole.hpp>
 #include <com/sun/star/accessibility/AccessibleStateType.hpp>
 #include <com/sun/star/accessibility/IllegalAccessibleComponentStateException.hpp>
 #include <com/sun/star/awt/XWindow.hpp>
-#include <unotools/accessiblerelationsethelper.hxx>
+#include <comphelper/accessiblerelationsethelper.hxx>
 #include <vcl/accessibility/AccessibleBrowseBoxBase.hxx>
 #include <vcl/accessibility/AccessibleBrowseBoxObjType.hxx>
 #include <vcl/unohelp.hxx>
@@ -48,24 +47,22 @@ using namespace com::sun::star::accessibility::AccessibleStateType;
 // Ctor/Dtor/disposing
 
 AccessibleBrowseBoxBase::AccessibleBrowseBoxBase(
-    const css::uno::Reference<css::accessibility::XAccessible>& xParent,
+    const rtl::Reference<comphelper::OAccessible>& rpParent,
     ::vcl::IAccessibleTableProvider& rBrowseBox,
     const css::uno::Reference<css::awt::XWindow>& xFocusWindow, AccessibleBrowseBoxObjType eObjType)
-    : AccessibleBrowseBoxBase(xParent, rBrowseBox, xFocusWindow, eObjType,
+    : AccessibleBrowseBoxBase(rpParent, rBrowseBox, xFocusWindow, eObjType,
                               rBrowseBox.GetAccessibleObjectName(eObjType),
                               rBrowseBox.GetAccessibleObjectDescription(eObjType))
 {
 }
 
 AccessibleBrowseBoxBase::AccessibleBrowseBoxBase(
-        css::uno::Reference< css::accessibility::XAccessible >  rxParent,
-        ::vcl::IAccessibleTableProvider&                      rBrowseBox,
-        css::uno::Reference< css::awt::XWindow >  _xFocusWindow,
-        AccessibleBrowseBoxObjType      eObjType,
-        OUString           rName,
-        OUString           rDescription ) :
+    const rtl::Reference<comphelper::OAccessible>& rpParent,
+    ::vcl::IAccessibleTableProvider& rBrowseBox,
+    css::uno::Reference<css::awt::XWindow> _xFocusWindow, AccessibleBrowseBoxObjType eObjType,
+    OUString rName, OUString rDescription) :
     ImplInheritanceHelper(),
-    mxParent(std::move( rxParent )),
+    mpParent(rpParent),
     mpBrowseBox( &rBrowseBox ),
     m_xFocusWindow(std::move(_xFocusWindow)),
     maName(std::move( rName )),
@@ -87,7 +84,7 @@ void SAL_CALL AccessibleBrowseBoxBase::disposing()
 
     OAccessible::disposing();
 
-    mxParent = nullptr;
+    mpParent = nullptr;
     mpBrowseBox = nullptr;
 }
 
@@ -96,13 +93,11 @@ css::awt::Rectangle AccessibleBrowseBoxBase::implGetBounds()
     return vcl::unohelper::ConvertToAWTRect(implGetBoundingBox());
 }
 
-// css::accessibility::XAccessibleContext
-
-Reference< css::accessibility::XAccessible > SAL_CALL AccessibleBrowseBoxBase::getAccessibleParent()
+rtl::Reference<comphelper::OAccessible> AccessibleBrowseBoxBase::GetAccessibleParent()
 {
     ::osl::MutexGuard aGuard( getMutex() );
     ensureIsAlive();
-    return mxParent;
+    return mpParent;
 }
 
 OUString SAL_CALL AccessibleBrowseBoxBase::getAccessibleDescription()
@@ -119,15 +114,6 @@ OUString SAL_CALL AccessibleBrowseBoxBase::getAccessibleName()
     return maName;
 }
 
-Reference< css::accessibility::XAccessibleRelationSet > SAL_CALL
-AccessibleBrowseBoxBase::getAccessibleRelationSet()
-{
-    ::osl::MutexGuard aGuard( getMutex() );
-    ensureIsAlive();
-    // BrowseBox does not have relations.
-    return new utl::AccessibleRelationSetHelper;
-}
-
 sal_Int64 SAL_CALL
 AccessibleBrowseBoxBase::getAccessibleStateSet()
 {
@@ -140,13 +126,8 @@ lang::Locale SAL_CALL AccessibleBrowseBoxBase::getLocale()
 {
     ::osl::MutexGuard aGuard( getMutex() );
     ensureIsAlive();
-    if( mxParent.is() )
-    {
-        css::uno::Reference< css::accessibility::XAccessibleContext >
-            xParentContext( mxParent->getAccessibleContext() );
-        if( xParentContext.is() )
-            return xParentContext->getLocale();
-    }
+    if (mpParent.is())
+        return mpParent->getLocale();
     throw IllegalAccessibleComponentStateException();
 }
 
@@ -208,13 +189,10 @@ void AccessibleBrowseBoxBase::setAccessibleDescription( const OUString& rDescrip
 bool AccessibleBrowseBoxBase::implIsShowing()
 {
     bool bShowing = false;
-    if( mxParent.is() )
+    if (mpParent.is())
     {
-        css::uno::Reference< css::accessibility::XAccessibleComponent >
-            xParentComp( mxParent->getAccessibleContext(), uno::UNO_QUERY );
-        if( xParentComp.is() )
-            bShowing = implGetBoundingBox().Overlaps(
-                vcl::unohelper::ConvertToVCLRect(xParentComp->getBounds()));
+        bShowing = implGetBoundingBox().Overlaps(
+            vcl::unohelper::ConvertToVCLRect(mpParent->getBounds()));
     }
     return bShowing;
 }
@@ -287,7 +265,8 @@ sal_Int16 SAL_CALL AccessibleBrowseBoxBase::getAccessibleRole()
     return nRole;
 }
 
-Reference<XAccessible > SAL_CALL AccessibleBrowseBoxBase::getAccessibleAtPoint( const css::awt::Point& )
+rtl::Reference<comphelper::OAccessible>
+AccessibleBrowseBoxBase::GetAccessibleAtPoint(const css::awt::Point&)
 {
     return nullptr;
 }

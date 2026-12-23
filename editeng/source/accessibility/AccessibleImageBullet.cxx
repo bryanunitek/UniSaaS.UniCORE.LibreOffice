@@ -66,13 +66,13 @@ sal_Int64 SAL_CALL  AccessibleImageBullet::getAccessibleChildCount()
     return 0;
 }
 
-uno::Reference< XAccessible > SAL_CALL  AccessibleImageBullet::getAccessibleChild( sal_Int64 )
+rtl::Reference<comphelper::OAccessible> AccessibleImageBullet::GetAccessibleChild(sal_Int64)
 {
     throw lang::IndexOutOfBoundsException(u"No children available"_ustr,
                                           getXWeak() );
 }
 
-uno::Reference< XAccessible > SAL_CALL  AccessibleImageBullet::getAccessibleParent()
+rtl::Reference<comphelper::OAccessible> AccessibleImageBullet::GetAccessibleParent()
 {
     return mpParent;
 }
@@ -99,12 +99,6 @@ OUString SAL_CALL  AccessibleImageBullet::getAccessibleName()
     return EditResId(RID_SVXSTR_A11Y_IMAGEBULLET_NAME);
 }
 
-uno::Reference< XAccessibleRelationSet > SAL_CALL AccessibleImageBullet::getAccessibleRelationSet()
-{
-    // no relations, therefore empty
-    return uno::Reference< XAccessibleRelationSet >();
-}
-
 sal_Int64 SAL_CALL AccessibleImageBullet::getAccessibleStateSet()
 {
     SolarMutexGuard aGuard;
@@ -125,10 +119,11 @@ lang::Locale SAL_CALL AccessibleImageBullet::getLocale()
     return LanguageTag(GetTextForwarder().GetLanguage( GetParagraphIndex(), 0 )).getLocale();
 }
 
-uno::Reference< XAccessible > SAL_CALL AccessibleImageBullet::getAccessibleAtPoint( const awt::Point& /*aPoint*/ )
+rtl::Reference<comphelper::OAccessible>
+AccessibleImageBullet::GetAccessibleAtPoint(const awt::Point&)
 {
     // as we have no children, empty reference
-    return uno::Reference< XAccessible >();
+    return {};
 }
 
 awt::Rectangle AccessibleImageBullet::implGetBounds(  )
@@ -173,7 +168,6 @@ void SAL_CALL AccessibleImageBullet::grabFocus(  )
 
 sal_Int32 SAL_CALL AccessibleImageBullet::getForeground(  )
 {
-    // #104444# Added to XAccessibleComponent interface
     svtools::ColorConfig aColorConfig;
     Color nColor = aColorConfig.GetColorValue( svtools::FONTCOLOR ).nColor;
     return static_cast<sal_Int32>(nColor);
@@ -181,7 +175,6 @@ sal_Int32 SAL_CALL AccessibleImageBullet::getForeground(  )
 
 sal_Int32 SAL_CALL AccessibleImageBullet::getBackground(  )
 {
-    // #104444# Added to XAccessibleComponent interface
     Color aColor( Application::GetSettings().GetStyleSettings().GetWindowColor() );
 
     // the background is transparent

@@ -23,7 +23,7 @@
 #include <com/sun/star/accessibility/AccessibleRole.hpp>
 #include <com/sun/star/accessibility/AccessibleStateType.hpp>
 #include <com/sun/star/lang/IndexOutOfBoundsException.hpp>
-#include <unotools/accessiblerelationsethelper.hxx>
+#include <comphelper/accessiblerelationsethelper.hxx>
 #include <comphelper/accessiblecontexthelper.hxx>
 #include <comphelper/accessibletexthelper.hxx>
 #if defined(_WIN32)
@@ -250,18 +250,14 @@ awt::Rectangle OAccessibleMenuItemComponent::implGetBounds()
             awt::Point aWindowScreenLoc = vcl::unohelper::ConvertToAWTPoint(aRect.TopLeft());
 
             // get position of accessible parent in screen coordinates
-            Reference< XAccessible > xParent = getAccessibleParent();
-            if ( xParent.is() )
+            rtl::Reference<comphelper::OAccessible> pParent = GetAccessibleParent();
+            if (pParent.is())
             {
-                Reference< XAccessibleComponent > xParentComponent( xParent->getAccessibleContext(), UNO_QUERY );
-                if ( xParentComponent.is() )
-                {
-                    awt::Point aParentScreenLoc = xParentComponent->getLocationOnScreen();
+                awt::Point aParentScreenLoc = pParent->getLocationOnScreen();
 
-                    // calculate bounding rectangle of the item relative to the accessible parent
-                    aBounds.X += aWindowScreenLoc.X - aParentScreenLoc.X;
-                    aBounds.Y += aWindowScreenLoc.Y - aParentScreenLoc.Y;
-                }
+                // calculate bounding rectangle of the item relative to the accessible parent
+                aBounds.X += aWindowScreenLoc.X - aParentScreenLoc.X;
+                aBounds.Y += aWindowScreenLoc.Y - aParentScreenLoc.Y;
             }
         }
     }
@@ -293,19 +289,18 @@ sal_Int64 OAccessibleMenuItemComponent::getAccessibleChildCount()
     return 0;
 }
 
-
-Reference< XAccessible > OAccessibleMenuItemComponent::getAccessibleChild( sal_Int64 i )
+rtl::Reference<comphelper::OAccessible>
+OAccessibleMenuItemComponent::GetAccessibleChild(sal_Int64 i)
 {
     OExternalLockGuard aGuard( this );
 
     if ( i < 0 || i >= getAccessibleChildCount() )
         throw IndexOutOfBoundsException();
 
-    return Reference< XAccessible >();
+    return {};
 }
 
-
-Reference< XAccessible > OAccessibleMenuItemComponent::getAccessibleParent(  )
+rtl::Reference<comphelper::OAccessible> OAccessibleMenuItemComponent::GetAccessibleParent()
 {
     OExternalLockGuard aGuard( this );
 
@@ -348,15 +343,6 @@ OUString OAccessibleMenuItemComponent::getAccessibleName(  )
     return m_sAccessibleName;
 }
 
-
-Reference< XAccessibleRelationSet > OAccessibleMenuItemComponent::getAccessibleRelationSet(  )
-{
-    OExternalLockGuard aGuard( this );
-
-    return new utl::AccessibleRelationSetHelper;
-}
-
-
 Locale OAccessibleMenuItemComponent::getLocale(  )
 {
     OExternalLockGuard aGuard( this );
@@ -364,15 +350,12 @@ Locale OAccessibleMenuItemComponent::getLocale(  )
     return Application::GetSettings().GetLanguageTag().getLocale();
 }
 
-
-// XAccessibleComponent
-
-
-Reference< XAccessible > OAccessibleMenuItemComponent::getAccessibleAtPoint( const awt::Point& )
+rtl::Reference<comphelper::OAccessible>
+OAccessibleMenuItemComponent::GetAccessibleAtPoint(const awt::Point&)
 {
     OExternalLockGuard aGuard( this );
 
-    return Reference< XAccessible >();
+    return {};
 }
 
 
@@ -380,41 +363,6 @@ void OAccessibleMenuItemComponent::grabFocus(  )
 {
     // no focus for items
 }
-
-
-sal_Int32 OAccessibleMenuItemComponent::getForeground(  )
-{
-    OExternalLockGuard aGuard( this );
-
-    sal_Int32 nColor = 0;
-    Reference< XAccessible > xParent = getAccessibleParent();
-    if ( xParent.is() )
-    {
-        Reference< XAccessibleComponent > xParentComp( xParent->getAccessibleContext(), UNO_QUERY );
-        if ( xParentComp.is() )
-            nColor = xParentComp->getForeground();
-    }
-
-    return nColor;
-}
-
-
-sal_Int32 OAccessibleMenuItemComponent::getBackground(  )
-{
-    OExternalLockGuard aGuard( this );
-
-    sal_Int32 nColor = 0;
-    Reference< XAccessible > xParent = getAccessibleParent();
-    if ( xParent.is() )
-    {
-        Reference< XAccessibleComponent > xParentComp( xParent->getAccessibleContext(), UNO_QUERY );
-        if ( xParentComp.is() )
-            nColor = xParentComp->getBackground();
-    }
-
-    return nColor;
-}
-
 
 // XAccessibleExtendedComponent
 

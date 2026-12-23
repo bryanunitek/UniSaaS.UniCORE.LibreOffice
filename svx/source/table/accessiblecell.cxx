@@ -139,7 +139,7 @@ sal_Int64 SAL_CALL AccessibleCell::getAccessibleChildCount()
 /** Forward the request to the shape.  Return the requested shape or throw
     an exception for a wrong index.
 */
-Reference<XAccessible> SAL_CALL AccessibleCell::getAccessibleChild (sal_Int64 nIndex)
+rtl::Reference<comphelper::OAccessible> AccessibleCell::GetAccessibleChild(sal_Int64 nIndex)
 {
     SolarMutexGuard aSolarGuard;
     ensureAlive();
@@ -215,7 +215,8 @@ sal_Int64 SAL_CALL AccessibleCell::getAccessibleStateSet()
     the already instantiated children and only if no match is found
     instantiate the remaining ones.
 */
-Reference<XAccessible > SAL_CALL  AccessibleCell::getAccessibleAtPoint ( const css::awt::Point& aPoint)
+rtl::Reference<comphelper::OAccessible>
+AccessibleCell::GetAccessibleAtPoint(const css::awt::Point& aPoint)
 {
     SolarMutexGuard aSolarGuard;
     ::osl::MutexGuard aGuard (m_aMutex);
@@ -223,25 +224,19 @@ Reference<XAccessible > SAL_CALL  AccessibleCell::getAccessibleAtPoint ( const c
     sal_Int64 nChildCount = getAccessibleChildCount ();
     for (sal_Int64 i = 0; i < nChildCount; ++i)
     {
-        Reference<XAccessible> xChild (getAccessibleChild (i));
-        if (xChild.is())
+        rtl::Reference<comphelper::OAccessible> pChild = GetAccessibleChild(i);
+        if (pChild.is())
         {
-            Reference<XAccessibleComponent> xChildComponent (xChild->getAccessibleContext(), uno::UNO_QUERY);
-            if (xChildComponent.is())
-            {
-                awt::Rectangle aBBox (xChildComponent->getBounds());
-                if ( (aPoint.X >= aBBox.X)
-                    && (aPoint.Y >= aBBox.Y)
-                    && (aPoint.X < aBBox.X+aBBox.Width)
-                    && (aPoint.Y < aBBox.Y+aBBox.Height) )
-                    return xChild;
-            }
+            awt::Rectangle aBBox(pChild->getBounds());
+            if ((aPoint.X >= aBBox.X) && (aPoint.Y >= aBBox.Y) && (aPoint.X < aBBox.X + aBBox.Width)
+                && (aPoint.Y < aBBox.Y + aBBox.Height))
+                return pChild;
         }
     }
 
     // Have not found a child under the given point.  Returning empty
     // reference to indicate this.
-    return uno::Reference<XAccessible>();
+    return {};
 }
 
 
@@ -261,17 +256,17 @@ css::awt::Rectangle AccessibleCell::implGetBounds()
         ::Point aPixelPosition( maShapeTreeInfo.GetViewForwarder()->LogicToPixel( aCellRect.TopLeft() ));
 
         // Clip the shape's bounding box with the bounding box of its parent.
-        Reference<XAccessibleComponent> xParentComponent ( getAccessibleParent(), uno::UNO_QUERY);
-        if (xParentComponent.is())
+        rtl::Reference<comphelper::OAccessible> pParent = GetAccessibleParent();
+        if (pParent.is())
         {
             // Make the coordinates relative to the parent.
-            awt::Point aParentLocation (xParentComponent->getLocationOnScreen());
+            awt::Point aParentLocation (pParent->getLocationOnScreen());
             int x = aPixelPosition.getX() - aParentLocation.X;
             int y = aPixelPosition.getY() - aParentLocation.Y;
 
             // Clip with parent (with coordinates relative to itself).
             ::tools::Rectangle aBBox ( x, y, x + aPixelSize.getWidth(), y + aPixelSize.getHeight());
-            awt::Size aParentSize (xParentComponent->getSize());
+            awt::Size aParentSize (pParent->getSize());
             ::tools::Rectangle aParentBBox (0,0, aParentSize.Width, aParentSize.Height);
             aBBox = aBBox.GetIntersection (aParentBBox);
             aBoundingBox = awt::Rectangle ( aBBox.Left(), aBBox.Top(), aBBox.getOpenWidth(), aBBox.getOpenHeight());

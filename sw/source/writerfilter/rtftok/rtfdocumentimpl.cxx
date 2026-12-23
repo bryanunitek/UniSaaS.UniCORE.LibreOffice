@@ -2004,12 +2004,11 @@ void RTFDocumentImpl::swapShapeTextTableState(ShapeTextTableState& rState)
 void RTFDocumentImpl::startShapeTextTableState()
 {
     RTFBuffer_t* pCurrentBuffer = m_aStates.top().getCurrentBuffer();
-    if (!pCurrentBuffer)
-        return;
     ShapeTextTableState& rState = m_aShapeTextTableStates.emplace_back();
     rState.pOuterBuffer = pCurrentBuffer;
     rState.nStateDepth = m_aStates.size();
     swapShapeTextTableState(rState);
+    resetTableRowCellDefaults();
 }
 
 void RTFDocumentImpl::endShapeTextTableState()
@@ -2135,6 +2134,14 @@ void RTFDocumentImpl::restoreTableRowProperties()
     m_aStates.top().getTableRowSprms() = m_aBackupTableRowSprms;
     m_aStates.top().getTableRowAttributes() = m_aBackupTableRowAttributes;
     m_TopLevelTableRow = m_BackupTopLevelTableRow;
+}
+
+void RTFDocumentImpl::resetTableRowCellDefaults()
+{
+    // The scope of the table cell defaults is one row.
+    m_aDefaultState.getTableCellSprms().clear();
+    m_aStates.top().getTableCellSprms() = m_aDefaultState.getTableCellSprms();
+    m_aStates.top().getTableCellAttributes() = m_aDefaultState.getTableCellAttributes();
 }
 
 void RTFDocumentImpl::resetTableRowProperties()

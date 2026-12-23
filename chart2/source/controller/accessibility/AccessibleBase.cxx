@@ -392,7 +392,7 @@ sal_Int64 AccessibleBase::ImplGetAccessibleChildCount() const
     return m_aChildList.size();
 }
 
-Reference< XAccessible > SAL_CALL AccessibleBase::getAccessibleChild( sal_Int64 i )
+rtl::Reference<comphelper::OAccessible> AccessibleBase::GetAccessibleChild(sal_Int64 i)
 {
     ensureAlive();
 
@@ -408,7 +408,8 @@ Reference< XAccessible > SAL_CALL AccessibleBase::getAccessibleChild( sal_Int64 
     return ImplGetAccessibleChildById(i);
 }
 
-Reference< XAccessible > AccessibleBase::ImplGetAccessibleChildById( sal_Int64 i ) const
+rtl::Reference<comphelper::OAccessible>
+AccessibleBase::ImplGetAccessibleChildById(sal_Int64 i) const
 {
     MutexGuard aGuard( m_aMutex);
     if( ! m_bMayHaveChildren ||
@@ -427,7 +428,7 @@ Reference< XAccessible > AccessibleBase::ImplGetAccessibleChildById( sal_Int64 i
     return m_aChildList[i];
 }
 
-Reference< XAccessible > SAL_CALL AccessibleBase::getAccessibleParent()
+rtl::Reference<comphelper::OAccessible> AccessibleBase::GetAccessibleParent()
 {
     ensureAlive();
     return m_aAccInfo.m_pParent;
@@ -445,12 +446,6 @@ sal_Int64 SAL_CALL AccessibleBase::getAccessibleIndexInParent()
 sal_Int16 SAL_CALL AccessibleBase::getAccessibleRole()
 {
     return AccessibleRole::SHAPE;
-}
-
-Reference< XAccessibleRelationSet > SAL_CALL AccessibleBase::getAccessibleRelationSet()
-{
-    Reference< XAccessibleRelationSet > aResult;
-    return aResult;
 }
 
 sal_Int64 SAL_CALL AccessibleBase::getAccessibleStateSet()
@@ -480,9 +475,8 @@ lang::Locale SAL_CALL AccessibleBase::getLocale()
     return Application::GetSettings().GetLanguageTag().getLocale();
 }
 
-// ________ AccessibleBase::XAccessibleComponent ________
-
-Reference< XAccessible > SAL_CALL AccessibleBase::getAccessibleAtPoint( const awt::Point& aPoint )
+rtl::Reference<comphelper::OAccessible>
+AccessibleBase::GetAccessibleAtPoint(const awt::Point& aPoint)
 {
     ensureAlive();
     rtl::Reference< AccessibleBase > aResult;
@@ -536,9 +530,9 @@ css::awt::Rectangle AccessibleBase::implGetBounds()
             // aLogicRect is relative to the page, but we need a value relative
             // to the parent object
             awt::Point aParentLocOnScreen;
-            uno::Reference< XAccessibleComponent > xParent( getAccessibleParent(), uno::UNO_QUERY );
-            if( xParent.is() )
-                aParentLocOnScreen = xParent->getLocationOnScreen();
+            rtl::Reference<comphelper::OAccessible> pParent = GetAccessibleParent();
+            if (pParent.is())
+                aParentLocOnScreen = pParent->getLocationOnScreen();
 
             awt::Point aULOnScreen = GetUpperLeftOnScreen();
             awt::Point aOffset( aParentLocOnScreen.X - aULOnScreen.X,

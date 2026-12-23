@@ -41,7 +41,7 @@ private:
     AccessibleChildren      m_aAccessibleChildren;
     VclPtr<TabControl>      m_pTabControl;
 
-    css::uno::Reference< css::accessibility::XAccessible > implGetAccessibleChild( sal_Int64 i );
+    rtl::Reference<VCLXAccessibleTabPage> implGetAccessibleChild(sal_Int64 i);
     bool implIsAccessibleChildSelected( sal_Int32 nChildIndex );
 
 
@@ -65,7 +65,7 @@ public:
 
     // XAccessibleContext
     virtual sal_Int64 SAL_CALL getAccessibleChildCount(  ) override;
-    virtual css::uno::Reference< css::accessibility::XAccessible > SAL_CALL getAccessibleChild( sal_Int64 i ) override;
+    virtual rtl::Reference<comphelper::OAccessible> GetAccessibleChild(sal_Int64 i) override;
     virtual sal_Int16 SAL_CALL getAccessibleRole(  ) override;
     virtual OUString SAL_CALL getAccessibleName(  ) override;
 

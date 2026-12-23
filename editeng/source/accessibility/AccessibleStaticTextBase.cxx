@@ -341,16 +341,17 @@ sal_Int64 AccessibleStaticTextBase::getAccessibleChildCount()
     return 0;
 }
 
-uno::Reference< XAccessible > AccessibleStaticTextBase::getAccessibleChild( sal_Int64 /*i*/ )
+rtl::Reference<comphelper::OAccessible> AccessibleStaticTextBase::GetAccessibleChild(sal_Int64)
 {
     // no children at all
-    return uno::Reference< XAccessible >();
+    return {};
 }
 
-uno::Reference< XAccessible > AccessibleStaticTextBase::getAccessibleAtPoint( const awt::Point& /*_aPoint*/ )
+rtl::Reference<comphelper::OAccessible>
+AccessibleStaticTextBase::GetAccessibleAtPoint(const awt::Point&)
 {
     // no children at all
-    return uno::Reference< XAccessible >();
+    return {};
 }
 
 // XAccessibleText

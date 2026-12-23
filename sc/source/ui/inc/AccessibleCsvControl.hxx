@@ -49,7 +49,8 @@ public:
     virtual void SAL_CALL disposing() override;
 
     virtual void SAL_CALL grabFocus(  ) override;
-    virtual css::uno::Reference< css::accessibility::XAccessible > SAL_CALL getAccessibleAtPoint( const css::awt::Point& aPoint ) override;
+    virtual rtl::Reference<comphelper::OAccessible>
+    GetAccessibleAtPoint(const css::awt::Point& aPoint) override;
 
     // events -----------------------------------------------------------------
 public:
@@ -92,7 +93,7 @@ public:
     explicit                    ScAccessibleCsvRuler( ScCsvRuler& rRuler );
     virtual                     ~ScAccessibleCsvRuler() override;
 
-    virtual css::uno::Reference< css::accessibility::XAccessible > SAL_CALL getAccessibleParent(  ) override;
+    virtual rtl::Reference<comphelper::OAccessible> GetAccessibleParent() override;
 
     virtual OUString SAL_CALL getAccessibleDescription(  ) override;
     virtual OUString SAL_CALL getAccessibleName(  ) override;
@@ -107,12 +108,12 @@ public:
     virtual sal_Int64 SAL_CALL getAccessibleChildCount() override;
 
     /** Throws an exception (the ruler does not have children). */
-    virtual css::uno::Reference< css::accessibility::XAccessible > SAL_CALL getAccessibleChild( sal_Int64 nIndex ) override;
+    rtl::Reference<comphelper::OAccessible> GetAccessibleChild(sal_Int64 nIndex) override;
 
     virtual sal_Int16 SAL_CALL getAccessibleRole(  ) override { return css::accessibility::AccessibleRole::TEXT; }
 
     /** Returns the relation to the grid control. */
-    virtual css::uno::Reference< css::accessibility::XAccessibleRelationSet > SAL_CALL getAccessibleRelationSet() override;
+    virtual rtl::Reference<AccessibleRelationSetHelper> GetAccessibleRelationSet() override;
 
     /** Returns the current set of states. */
     virtual sal_Int64  SAL_CALL getAccessibleStateSet() override;
@@ -213,21 +214,18 @@ class ScAccessibleCsvGrid final
                                          css::accessibility::XAccessibleTable,
                                          css::accessibility::XAccessibleSelection>
 {
-protected:
-    typedef std::map< sal_Int64, rtl::Reference<ScAccessibleCsvCell> > XAccessibleSet;
-
 private:
-    XAccessibleSet maAccessibleChildren;
+    std::map<sal_Int64, rtl::Reference<ScAccessibleCsvCell>> maAccessibleChildren;
 
 public:
     explicit                    ScAccessibleCsvGrid( ScCsvGrid& rGrid );
     virtual                     ~ScAccessibleCsvGrid() override;
     virtual void SAL_CALL       disposing() override;
 
-    virtual css::uno::Reference< css::accessibility::XAccessible > SAL_CALL getAccessibleParent(  ) override;
+    virtual rtl::Reference<comphelper::OAccessible> GetAccessibleParent() override;
 
-    /** Returns the cell at the specified point. */
-    virtual css::uno::Reference< css::accessibility::XAccessible > SAL_CALL getAccessibleAtPoint( const css::awt::Point& rPoint ) override;
+    rtl::Reference<comphelper::OAccessible>
+    GetAccessibleAtPoint(const css::awt::Point& rPoint) override;
 
     virtual OUString SAL_CALL getAccessibleDescription(  ) override;
     virtual OUString SAL_CALL getAccessibleName(  ) override;
@@ -244,10 +242,10 @@ public:
     virtual sal_Int64 SAL_CALL getAccessibleChildCount() override;
 
     /** Returns the specified child cell. */
-    virtual css::uno::Reference< css::accessibility::XAccessible > SAL_CALL getAccessibleChild( sal_Int64 nIndex ) override;
+    rtl::Reference<comphelper::OAccessible> GetAccessibleChild(sal_Int64 nIndex) override;
 
     /** Returns the relation to the ruler control. */
-    virtual css::uno::Reference< css::accessibility::XAccessibleRelationSet > SAL_CALL getAccessibleRelationSet() override;
+    virtual rtl::Reference<AccessibleRelationSetHelper> GetAccessibleRelationSet() override;
 
     /** Returns the current set of states. */
     virtual sal_Int64 SAL_CALL getAccessibleStateSet() override;
@@ -386,7 +384,7 @@ private:
     /** Creates a new accessible object of the specified cell. Indexes must be valid. */
     rtl::Reference<ScAccessibleCsvCell> implCreateCellObj(sal_Int32 nRow, sal_Int32 nColumn);
 
-    css::uno::Reference<css::accessibility::XAccessible> getAccessibleCell(sal_Int32 nRow, sal_Int32 nColumn);
+    rtl::Reference<ScAccessibleCsvCell> getAccessibleCell(sal_Int32 nRow, sal_Int32 nColumn);
 };
 
 /** Accessible class representing a cell of the CSV grid control. */
@@ -416,7 +414,7 @@ public:
     /** Sets the focus to the column of this cell. */
     virtual void SAL_CALL grabFocus() override;
 
-    virtual css::uno::Reference< css::accessibility::XAccessible > SAL_CALL getAccessibleParent(  ) override;
+    virtual rtl::Reference<comphelper::OAccessible> GetAccessibleParent() override;
 
     virtual OUString SAL_CALL getAccessibleDescription(  ) override;
     virtual OUString SAL_CALL getAccessibleName(  ) override;
@@ -432,13 +430,10 @@ public:
     virtual sal_Int64 SAL_CALL getAccessibleChildCount() override;
 
     /** Returns the specified child. */
-    virtual css::uno::Reference< css::accessibility::XAccessible > SAL_CALL getAccessibleChild( sal_Int64 nIndex ) override;
+    virtual rtl::Reference<comphelper::OAccessible> GetAccessibleChild(sal_Int64 nIndex) override;
 
     /** Returns the index of this cell in the table. */
     virtual sal_Int64 SAL_CALL getAccessibleIndexInParent() override;
-
-    /** Returns the relation to the ruler control. */
-    virtual css::uno::Reference< css::accessibility::XAccessibleRelationSet > SAL_CALL getAccessibleRelationSet() override;
 
     /** Returns the current set of states. */
     virtual sal_Int64 SAL_CALL getAccessibleStateSet() override;

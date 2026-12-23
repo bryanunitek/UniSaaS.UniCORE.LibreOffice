@@ -83,9 +83,8 @@ sal_Int64 SAL_CALL AccessibleBrowseBox::getAccessibleChildCount()
     return vcl::BBINDEX_FIRSTCONTROL + mpBrowseBox->GetAccessibleControlCount();
 }
 
-
-css::uno::Reference< css::accessibility::XAccessible > SAL_CALL
-AccessibleBrowseBox::getAccessibleChild( sal_Int64 nChildIndex )
+rtl::Reference<comphelper::OAccessible>
+AccessibleBrowseBox::GetAccessibleChild(sal_Int64 nChildIndex)
 {
     SolarMethodGuard aGuard(getMutex());
     ensureIsAlive();
@@ -93,26 +92,24 @@ AccessibleBrowseBox::getAccessibleChild( sal_Int64 nChildIndex )
     if (nChildIndex < 0 || nChildIndex >= getAccessibleChildCount())
         throw lang::IndexOutOfBoundsException();
 
-    css::uno::Reference< css::accessibility::XAccessible > xRet;
+    rtl::Reference<comphelper::OAccessible> pRet;
     if (nChildIndex < vcl::BBINDEX_FIRSTCONTROL)
-        xRet = implGetFixedChild(nChildIndex);
+        pRet = implGetFixedChild(nChildIndex);
     else
     {
         // additional controls
         nChildIndex -= vcl::BBINDEX_FIRSTCONTROL;
         if (nChildIndex < mpBrowseBox->GetAccessibleControlCount())
-            xRet = mpBrowseBox->CreateAccessibleControl(nChildIndex);
+            pRet = mpBrowseBox->CreateAccessibleControl(nChildIndex);
     }
 
-    if( !xRet.is() )
+    if (!pRet.is())
         throw lang::IndexOutOfBoundsException();
-    return xRet;
+    return pRet;
 }
 
-// css::accessibility::XAccessibleComponent
-
-css::uno::Reference< css::accessibility::XAccessible > SAL_CALL
-AccessibleBrowseBox::getAccessibleAtPoint( const awt::Point& rPoint )
+rtl::Reference<comphelper::OAccessible>
+AccessibleBrowseBox::GetAccessibleAtPoint(const awt::Point& rPoint)
 {
     SolarMethodGuard aGuard(getMutex());
     ensureIsAlive();
@@ -126,13 +123,10 @@ AccessibleBrowseBox::getAccessibleAtPoint( const awt::Point& rPoint )
     Point aPoint(vcl::unohelper::ConvertToVCLPoint(rPoint));
     for (nIndex = 0; nIndex < vcl::BBINDEX_FIRSTCONTROL; ++nIndex)
     {
-        css::uno::Reference< css::accessibility::XAccessible > xCurrChild(implGetFixedChild(nIndex));
-        css::uno::Reference< css::accessibility::XAccessibleComponent >
-            xCurrChildComp( xCurrChild, uno::UNO_QUERY );
-
-        if (xCurrChildComp.is()
-            && vcl::unohelper::ConvertToVCLRect(xCurrChildComp->getBounds()).Contains(aPoint))
-            return xCurrChild;
+        rtl::Reference<comphelper::OAccessible> pCurrChild = implGetFixedChild(nIndex);
+        if (pCurrChild.is()
+            && vcl::unohelper::ConvertToVCLRect(pCurrChild->getBounds()).Contains(aPoint))
+            return pCurrChild;
     }
     return nullptr;
 }

@@ -92,12 +92,10 @@ void VCLXAccessibleTabPageWindow::disposing()
 
 // XAccessibleContext
 
-
-Reference< XAccessible > VCLXAccessibleTabPageWindow::getAccessibleParent(  )
+rtl::Reference<comphelper::OAccessible> VCLXAccessibleTabPageWindow::GetAccessibleParent()
 {
     OExternalLockGuard aGuard( this );
 
-    Reference< XAccessible > xParent;
     if ( m_pTabControl )
     {
         rtl::Reference<comphelper::OAccessible> pAcc = m_pTabControl->GetAccessible();
@@ -108,12 +106,12 @@ Reference< XAccessible > VCLXAccessibleTabPageWindow::getAccessibleParent(  )
                         "getAccessibleParent(): no tab page");
             if (nPagePos != TAB_PAGE_NOTFOUND)
             {
-                xParent = pAcc->getAccessibleChild(nPagePos);
+                return pAcc->GetAccessibleChild(nPagePos);
             }
         }
     }
 
-    return xParent;
+    return {};
 }
 
 

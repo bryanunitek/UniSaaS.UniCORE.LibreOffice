@@ -65,14 +65,8 @@ class OAccessibleWrapper final
 private:
     rtl::Reference<comphelper::OAccessible> m_pParentAccessible;
 
-    /// the accessible we're wrapping (properly typed, in opposite to m_xInnerComponent)
-    css::uno::Reference< css::accessibility::XAccessible >
-            m_xInnerAccessible;
-    /// XAccessibleContext interface of the accessible
-    css::uno::Reference<css::accessibility::XAccessibleContext> m_xInnerContext;
-
-    // XComponent interface of the inner accessible
-    css::uno::Reference<css::lang::XComponent> m_xInnerComponent;
+    /// the accessible we're wrapping
+    rtl::Reference<comphelper::OAccessible> m_pInnerAccessible;
 
     // for mapping children from our inner context to our callers
     rtl::Reference<OWrappedAccessibleChildrenManager> m_xChildMapper;
@@ -82,14 +76,14 @@ private:
 public:
     /** ctor
 
-        @param _rxInnerAccessible
+        @param rpInnerAccessible
             the object to wrap
 
         @param rpParentAccessible
             The accessible which is our parent
     */
     OAccessibleWrapper(
-        const css::uno::Reference<css::accessibility::XAccessible>& _rxInnerAccessible,
+        const rtl::Reference<comphelper::OAccessible>& rpInnerAccessible,
         const rtl::Reference<comphelper::OAccessible>& rpParentAccessible);
     virtual css::uno::Any SAL_CALL queryInterface(const css::uno::Type& aType) override;
 
@@ -104,19 +98,20 @@ public:
 
     // XAccessibleContext
     virtual sal_Int64 SAL_CALL getAccessibleChildCount(  ) override final;
-    virtual css::uno::Reference< css::accessibility::XAccessible > SAL_CALL getAccessibleChild( sal_Int64 i ) override final;
-    virtual css::uno::Reference< css::accessibility::XAccessible > SAL_CALL getAccessibleParent(  ) override final;
+    virtual rtl::Reference<comphelper::OAccessible> GetAccessibleChild(sal_Int64 i) override final;
+    virtual rtl::Reference<comphelper::OAccessible> GetAccessibleParent() override final;
     virtual sal_Int64 SAL_CALL getAccessibleIndexInParent(  ) override;
     virtual sal_Int16 SAL_CALL getAccessibleRole(  ) override final;
     virtual OUString SAL_CALL getAccessibleDescription(  ) override final;
     virtual OUString SAL_CALL getAccessibleName(  ) override final;
-    virtual css::uno::Reference< css::accessibility::XAccessibleRelationSet > SAL_CALL getAccessibleRelationSet(  ) override final;
+    virtual rtl::Reference<AccessibleRelationSetHelper>
+    GetAccessibleRelationSet() override final;
     virtual sal_Int64 SAL_CALL getAccessibleStateSet(  ) override final;
     virtual css::lang::Locale SAL_CALL getLocale(  ) override final;
 
     // XAccessibleComponent
-    virtual css::uno::Reference<css::accessibility::XAccessible>
-        SAL_CALL getAccessibleAtPoint(const css::awt::Point& rPoint) override;
+    virtual rtl::Reference<comphelper::OAccessible>
+    GetAccessibleAtPoint(const css::awt::Point& rPoint) override;
     virtual css::awt::Point SAL_CALL getLocationOnScreen() override;
     virtual void SAL_CALL grabFocus() override;
     virtual sal_Int32 SAL_CALL getForeground() override;
@@ -140,8 +135,6 @@ protected:
 private:
     OAccessibleWrapper(const OAccessibleWrapper&) = delete;
     OAccessibleWrapper& operator=(const OAccessibleWrapper&) = delete;
-
-    css::uno::Reference<css::accessibility::XAccessibleComponent> getAccessibleComponent() const;
 
     /** notify an accessible event which has been translated (if necessary) */
     void notifyTranslatedEvent(const css::accessibility::AccessibleEventObject& _rEvent);
@@ -185,7 +178,7 @@ public:
 
     /// retrieves a wrapper for the given accessible
     rtl::Reference<OAccessibleWrapper>
-    getAccessibleWrapperFor(const css::uno::Reference<css::accessibility::XAccessible>& _rxKey);
+    getAccessibleWrapperFor(const rtl::Reference<comphelper::OAccessible>& rpKey);
 
     /// erases the given key from the map (if it is present there)
     void    removeFromCache( const css::uno::Reference< css::accessibility::XAccessible >& _rxKey );

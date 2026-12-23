@@ -1370,15 +1370,9 @@ sal_Int32 SAL_CALL SwAccessibleTable::getBackground()
 
     if (COL_AUTO == crBack)
     {
-        uno::Reference<XAccessible> xAccDoc = getAccessibleParent();
-        if (xAccDoc.is())
-        {
-            uno::Reference<XAccessibleComponent> xComponentDoc(xAccDoc,uno::UNO_QUERY);
-            if (xComponentDoc.is())
-            {
-                crBack = Color(ColorTransparency, xComponentDoc->getBackground());
-            }
-        }
+        rtl::Reference<comphelper::OAccessible> pAccDoc = GetAccessibleParent();
+        if (pAccDoc.is())
+            crBack = Color(ColorTransparency, pAccDoc->getBackground());
     }
     return sal_Int32(crBack);
 }
@@ -1574,15 +1568,15 @@ sal_Int64 SAL_CALL SwAccessibleTableColHeaders::getAccessibleChildCount()
     return nCount;
 }
 
-uno::Reference< XAccessible> SAL_CALL
-        SwAccessibleTableColHeaders::getAccessibleChild (sal_Int64 nIndex)
+rtl::Reference<comphelper::OAccessible>
+SwAccessibleTableColHeaders::GetAccessibleChild(sal_Int64 nIndex)
 {
     if ( nIndex < 0 || nIndex >= getAccessibleChildCount() )
     {
         throw lang::IndexOutOfBoundsException();
     }
 
-    return SwAccessibleTable::getAccessibleChild( nIndex );
+    return SwAccessibleTable::GetAccessibleChild(nIndex);
 }
 
 // XAccessibleTable

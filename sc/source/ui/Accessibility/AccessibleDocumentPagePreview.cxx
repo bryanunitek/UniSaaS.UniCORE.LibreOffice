@@ -1242,9 +1242,8 @@ void ScAccessibleDocumentPagePreview::Notify( SfxBroadcaster& rBC, const SfxHint
     ScAccessibleDocumentBase::Notify(rBC, rHint);
 }
 
-//=====  XAccessibleComponent  ============================================
-
-uno::Reference< XAccessible > SAL_CALL ScAccessibleDocumentPagePreview::getAccessibleAtPoint( const awt::Point& rPoint )
+rtl::Reference<comphelper::OAccessible>
+ScAccessibleDocumentPagePreview::GetAccessibleAtPoint(const awt::Point& rPoint)
 {
     rtl::Reference<comphelper::OAccessible> pAccessible;
     if (containsPoint(rPoint))
@@ -1311,14 +1310,11 @@ void SAL_CALL ScAccessibleDocumentPagePreview::grabFocus()
 {
     SolarMutexGuard aGuard;
     ensureAlive();
-    if (getAccessibleParent().is())
+    rtl::Reference<comphelper::OAccessible> pParent = GetAccessibleParent();
+    if (pParent.is())
     {
-        uno::Reference<XAccessibleComponent> xAccessibleComponent(getAccessibleParent()->getAccessibleContext(), uno::UNO_QUERY);
-        if (xAccessibleComponent.is())
-        {
-            // just grab the focus for the window
-            xAccessibleComponent->grabFocus();
-        }
+        // just grab the focus for the window
+        pParent->grabFocus();
     }
 }
 
@@ -1339,7 +1335,8 @@ sal_Int64 SAL_CALL ScAccessibleDocumentPagePreview::getAccessibleChildCount()
     return nRet;
 }
 
-uno::Reference<XAccessible> SAL_CALL ScAccessibleDocumentPagePreview::getAccessibleChild(sal_Int64 nIndex)
+rtl::Reference<comphelper::OAccessible>
+ScAccessibleDocumentPagePreview::GetAccessibleChild(sal_Int64 nIndex)
 {
     SolarMutexGuard aGuard;
     ensureAlive();

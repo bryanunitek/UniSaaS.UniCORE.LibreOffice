@@ -111,9 +111,7 @@ sal_Int64 SAL_CALL AccessibleBrowseBoxTableCell::getAccessibleChildCount()
     return 0;
 }
 
-/** @return  The XAccessible interface of the specified child. */
-css::uno::Reference< css::accessibility::XAccessible > SAL_CALL
-    AccessibleBrowseBoxTableCell::getAccessibleChild( sal_Int64 )
+rtl::Reference<comphelper::OAccessible> AccessibleBrowseBoxTableCell::GetAccessibleChild(sal_Int64)
 {
     throw css::lang::IndexOutOfBoundsException();
 }
@@ -285,7 +283,7 @@ void AccessibleBrowseBoxTableCell::disposing( const EventObject& _rSource )
 {
     m_pTable.clear();
 
-    if (_rSource.Source == mxParent)
+    if (mpParent.is() && _rSource.Source == Reference<XInterface>(mpParent->getXWeak()))
     {
         dispose();
     }

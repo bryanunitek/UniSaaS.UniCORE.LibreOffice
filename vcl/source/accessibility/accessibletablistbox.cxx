@@ -21,7 +21,6 @@
 #include <accessibility/accessibletablistbox.hxx>
 #include <accessibility/accessibletablistboxtable.hxx>
 
-#include <svtabbx.hxx>
 
 #include <com/sun/star/lang/IndexOutOfBoundsException.hpp>
 
@@ -66,8 +65,8 @@ sal_Int64 SAL_CALL AccessibleTabListBox::getAccessibleChildCount()
     return 1;
 }
 
-Reference< XAccessible > SAL_CALL
-AccessibleTabListBox::getAccessibleChild( sal_Int64 nChildIndex )
+rtl::Reference<comphelper::OAccessible>
+AccessibleTabListBox::GetAccessibleChild(sal_Int64 nChildIndex)
 {
     SolarMethodGuard aGuard(getMutex());
     ensureIsAlive();

@@ -39,9 +39,12 @@
 #include <com/sun/star/drawing/XDrawPages.hpp>
 #include <com/sun/star/drawing/XDrawPagesSupplier.hpp>
 #include <com/sun/star/packages/zip/ZipFileAccess.hpp>
+#include <com/sun/star/sheet/XScenarios.hpp>
+#include <com/sun/star/sheet/XScenariosSupplier.hpp>
 #include <com/sun/star/sheet/XSpreadsheet.hpp>
 #include <com/sun/star/sheet/XSpreadsheetDocument.hpp>
 #include <com/sun/star/style/XStyleFamiliesSupplier.hpp>
+#include <com/sun/star/table/CellRangeAddress.hpp>
 #include <com/sun/star/text/XText.hpp>
 #include <com/sun/star/text/XTextColumns.hpp>
 #include <com/sun/star/text/XTextFieldsSupplier.hpp>
@@ -1583,6 +1586,56 @@ CPPUNIT_TEST_FIXTURE(ScExportTest5, testMissingPathExternal)
     assertXPath(pExternalRel, "/rels:Relationships/rels:Relationship", "Target", u"Tabelle1");
 }
 
+CPPUNIT_TEST_FIXTURE(ScExportTest5, testPageBreaksBelowRow64KXLSX)
+{
+    // A manual row break below row 65536 is kept in XLSX, and a column break spans all the rows
+    // of the sheet
+    createScDoc();
+    ScDocument* pDocument = getScDoc();
+    pDocument->SetRowBreak(100, 0, false, true);
+    pDocument->SetRowBreak(69999, 0, false, true);
+    pDocument->SetColBreak(3, 0, false, true);
+
+    saveAndReload(TestFilter::XLSX);
+
+    xmlDocUniquePtr pSheet = parseExport(u"xl/worksheets/sheet1.xml"_ustr);
+    CPPUNIT_ASSERT(pSheet);
+    assertXPath(pSheet, "/x:worksheet/x:rowBreaks", "count", u"2");
+    assertXPath(pSheet, "/x:worksheet/x:rowBreaks/x:brk[1]", "id", u"100");
+    assertXPath(pSheet, "/x:worksheet/x:rowBreaks/x:brk[2]", "id", u"69999");
+    assertXPath(pSheet, "/x:worksheet/x:colBreaks/x:brk", "max", u"1048575");
+
+    pDocument = getScDoc();
+    CPPUNIT_ASSERT(pDocument->HasRowBreak(100, 0) & ScBreakType::Manual);
+    CPPUNIT_ASSERT(pDocument->HasRowBreak(69999, 0) & ScBreakType::Manual);
+    CPPUNIT_ASSERT(pDocument->HasColBreak(3, 0) & ScBreakType::Manual);
+}
+
+CPPUNIT_TEST_FIXTURE(ScExportTest5, testScenarioBelowRow64KXLSX)
+{
+    // The input cells of a scenario below row 65536 keep their address in XLSX
+    createScDoc();
+    ScDocument* pDocument = getScDoc();
+    pDocument->SetValue(ScAddress(0, 69999, 0), 5.0);
+    pDocument->SetValue(ScAddress(0, 70000, 0), 6.0);
+
+    auto xDoc = mxComponent.queryThrow<sheet::XSpreadsheetDocument>();
+    auto xSheets = xDoc->getSheets().queryThrow<container::XIndexAccess>();
+    auto xSupplier = xSheets->getByIndex(0).queryThrow<sheet::XScenariosSupplier>();
+    xSupplier->getScenarios()->addNewByName(
+        u"Scenario1"_ustr, { table::CellRangeAddress(0, 0, 69999, 0, 70000) }, u""_ustr);
+
+    save(TestFilter::XLSX);
+
+    xmlDocUniquePtr pSheet = parseExport(u"xl/worksheets/sheet1.xml"_ustr);
+    CPPUNIT_ASSERT(pSheet);
+    assertXPath(pSheet, "/x:worksheet/x:scenarios/x:scenario/x:inputCells", 2);
+    assertXPath(pSheet, "/x:worksheet/x:scenarios/x:scenario/x:inputCells[1]", "r", u"A70000");
+    assertXPath(pSheet, "/x:worksheet/x:scenarios/x:scenario/x:inputCells[1]", "val", u"5");
+    assertXPath(pSheet, "/x:worksheet/x:scenarios/x:scenario/x:inputCells[2]", "r", u"A70001");
+    assertXPath(pSheet, "/x:worksheet/x:scenarios/x:scenario/x:inputCells[2]", "val", u"6");
+}
+
 CPPUNIT_TEST_FIXTURE(ScExportTest5, testQueryTableExport)
 {
     createScDoc("xlsx/queryTableExport.xlsx");
@@ -1620,6 +1673,35 @@ CPPUNIT_TEST_FIXTURE(ScExportTest5, testDecorativeODF14)
     CPPUNIT_ASSERT(pDoc);
     assertXPath(pDoc, "//style:graphic-properties[@draw:decorative='true']", 1);
     assertXPath(pDoc, "//style:graphic-properties[@loext:decorative='true']", 1);
+}
+
+CPPUNIT_TEST_FIXTURE(ScExportTest5, testSkipCustomPartWithOwnRelationships)
+{
+    // A custom part that refers to other parts is left out of the saved XLSX.
+
+    // The root relationships link a task pane part, which links a web extension part
+    createScDoc("xlsx/custom-part-with-relationships.xlsx");
+
+    save(TestFilter::XLSX);
+
+    // The task pane part and the part it refers to are not in the exported package
+    uno::Reference<packages::zip::XZipFileAccess2> xNameAccess
+        = packages::zip::ZipFileAccess::createWithURL(comphelper::getComponentContext(m_xSFactory),
+                                                      maTempFile.GetURL());
+    CPPUNIT_ASSERT(!xNameAccess->hasByName(u"xl/webextensions/taskpanes.xml"_ustr));
+    CPPUNIT_ASSERT(!xNameAccess->hasByName(u"xl/webextensions/webextension1.xml"_ustr));
+
+    // The root relationships do not link the task pane part
+    xmlDocUniquePtr pRelsDoc = parseExport(u"_rels/.rels"_ustr);
+    CPPUNIT_ASSERT(pRelsDoc);
+    assertXPath(pRelsDoc, "/rels:Relationships/rels:Relationship[contains(@Target,'taskpanes')]",
+                0);
+
+    // The content types have no entry for the task pane part
+    xmlDocUniquePtr pTypesDoc = parseExport(u"[Content_Types].xml"_ustr);
+    CPPUNIT_ASSERT(pTypesDoc);
+    assertXPath(pTypesDoc,
+                "/ContentType:Types/ContentType:Override[contains(@PartName,'webextensions')]", 0);
 }
 
 CPPUNIT_PLUGIN_IMPLEMENT();

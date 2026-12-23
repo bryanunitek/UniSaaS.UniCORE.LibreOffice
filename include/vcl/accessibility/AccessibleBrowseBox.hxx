@@ -53,19 +53,13 @@ protected:
     /** @return  The count of visible children. */
     virtual sal_Int64 SAL_CALL getAccessibleChildCount() override;
 
-    /** @return  The XAccessible interface of the specified child. */
-    virtual css::uno::Reference<
-        css::accessibility::XAccessible > SAL_CALL
-    getAccessibleChild( sal_Int64 nChildIndex ) override;
+    virtual rtl::Reference<comphelper::OAccessible>
+    GetAccessibleChild(sal_Int64 nChildIndex) override;
 
     // XAccessibleComponent
 
-    /** @return
-            The accessible child rendered under the given point.
-    */
-    virtual css::uno::Reference<
-        css::accessibility::XAccessible > SAL_CALL
-    getAccessibleAtPoint( const css::awt::Point& rPoint ) override;
+    virtual rtl::Reference<comphelper::OAccessible>
+    GetAccessibleAtPoint(const css::awt::Point& rPoint) override;
 
     /** Grabs the focus to the BrowseBox. */
     virtual void SAL_CALL grabFocus() override;

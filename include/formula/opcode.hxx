@@ -87,7 +87,8 @@ enum OpCode : sal_uInt16
         ocErrNum            = 47,
         ocErrNA             = 48,
         ocErrSpill          = 49,
-        ocStopErrors        = 50,
+        ocErrCalculation    = 50,
+        ocStopErrors        = 51,
     // Binary operators
         ocStartBinaryOperators = 51,
         ocAdd               = 51,
@@ -572,7 +573,9 @@ enum OpCode : sal_uInt16
         ocReduce            = 525,
         ocScan              = 526,
         ocArrayToText       = 527,
-        ocStopTwoParameters = 528, /* last function with two or more parameters' OpCode + 1 */
+        ocPercentOf         = 528,
+        ocValueToText       = 529,
+        ocStopTwoParameters = 530, /* last function with two or more parameters' OpCode + 1 */
 
         ocStopFunction      = ocStopTwoParameters,  /* last function's OpCode + 1 */
         ocLastOpcodeId      = ocStopFunction - 1, /* last OpCode */
@@ -601,6 +604,13 @@ constexpr bool isUnaryOperatorOpCode(OpCode eOp)
 constexpr bool isBinaryOperatorOpCode(OpCode eOp)
 {
     return ocStartBinaryOperators <= eOp && eOp < ocStopBinaryOperators;
+}
+
+// Prefix unary and binary operators require a following operand. The postfix
+// spill operator takes its operand before it.
+constexpr bool isOperatorExpectingOperand(OpCode eOp)
+{
+    return (isBinaryOperatorOpCode(eOp) || isUnaryOperatorOpCode(eOp)) && eOp != ocSpill;
 }
 
 // Only to be used for debugging output. No guarantee of stability of the
@@ -659,6 +669,7 @@ inline std::string OpCodeEnumToString(OpCode eCode)
     case ocErrNum: return "ErrNum";
     case ocErrNA: return "ErrNA";
     case ocErrSpill: return "ErrSpill";
+    case ocErrCalculation: return "ErrCalculation";
     case ocAdd: return "Add";
     case ocSub: return "Sub";
     case ocMul: return "Mul";
@@ -1106,6 +1117,8 @@ inline std::string OpCodeEnumToString(OpCode eCode)
     case ocReduce: return "Reduce";
     case ocScan: return "Scan";
     case ocArrayToText: return "ArrayToText";
+    case ocPercentOf: return "PercentOf";
+    case ocValueToText: return "ValueToText";
     case ocTTT: return "TTT";
     case ocDebugVar: return "DebugVar";
     case ocDataToken1: return "DataToken1";

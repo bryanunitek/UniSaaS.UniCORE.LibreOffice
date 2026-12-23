@@ -27,14 +27,13 @@
 #include <com/sun/star/datatransfer/clipboard/XClipboard.hpp>
 #include <com/sun/star/datatransfer/clipboard/XFlushableClipboard.hpp>
 #include <com/sun/star/lang/IndexOutOfBoundsException.hpp>
-#include <cppuhelper/supportsservice.hxx>
 #include <utility>
 #include <vcl/svapp.hxx>
 #include <vcl/toolkit/lstbox.hxx>
 #include <vcl/unohelp.hxx>
 #include <vcl/unohelp2.hxx>
 #include <vcl/settings.hxx>
-#include <unotools/accessiblerelationsethelper.hxx>
+#include <comphelper/accessiblerelationsethelper.hxx>
 #include <i18nlangtag/languagetag.hxx>
 
 namespace
@@ -156,12 +155,12 @@ sal_Int64 SAL_CALL VCLXAccessibleListItem::getAccessibleChildCount(  )
     return 0;
 }
 
-Reference< XAccessible > SAL_CALL VCLXAccessibleListItem::getAccessibleChild( sal_Int64 )
+rtl::Reference<comphelper::OAccessible> VCLXAccessibleListItem::GetAccessibleChild(sal_Int64)
 {
-    return Reference< XAccessible >();
+    return {};
 }
 
-Reference< XAccessible > SAL_CALL VCLXAccessibleListItem::getAccessibleParent(  )
+rtl::Reference<comphelper::OAccessible> VCLXAccessibleListItem::GetAccessibleParent()
 {
     SolarMutexGuard aSolarGuard;
 
@@ -191,11 +190,6 @@ OUString SAL_CALL VCLXAccessibleListItem::getAccessibleName(  )
 
     // entry text == accessible name
     return m_sEntryText;
-}
-
-Reference< XAccessibleRelationSet > SAL_CALL VCLXAccessibleListItem::getAccessibleRelationSet(  )
-{
-    return new utl::AccessibleRelationSetHelper;
 }
 
 sal_Int64 SAL_CALL VCLXAccessibleListItem::getAccessibleStateSet(  )
@@ -239,9 +233,10 @@ Locale SAL_CALL VCLXAccessibleListItem::getLocale(  )
 
 // XAccessibleComponent
 
-Reference< XAccessible > SAL_CALL VCLXAccessibleListItem::getAccessibleAtPoint( const awt::Point& )
+rtl::Reference<comphelper::OAccessible>
+VCLXAccessibleListItem::GetAccessibleAtPoint(const awt::Point&)
 {
-    return Reference< XAccessible >();
+    return {};
 }
 
 void SAL_CALL VCLXAccessibleListItem::grabFocus(  )

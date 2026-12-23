@@ -16,8 +16,6 @@
  *   except in compliance with the License. You may obtain a copy of
  *   the License at http://www.apache.org/licenses/LICENSE-2.0 .
  */
-#include <string.h>
-
 #include <accessibility/vclxaccessibletoolbox.hxx>
 #include <accessibility/vclxaccessibletoolboxitem.hxx>
 
@@ -29,7 +27,6 @@
 #include <vcl/unohelp.hxx>
 #include <vcl/vclevent.hxx>
 #include <comphelper/accessiblecontexthelper.hxx>
-#include <comphelper/sequence.hxx>
 
 using namespace ::comphelper;
 using namespace ::com::sun::star;
@@ -529,7 +526,7 @@ sal_Int64 SAL_CALL VCLXAccessibleToolBox::getAccessibleChildCount(  )
     return nCount;
 }
 
-Reference< XAccessible > SAL_CALL VCLXAccessibleToolBox::getAccessibleChild( sal_Int64 i )
+rtl::Reference<comphelper::OAccessible> VCLXAccessibleToolBox::GetAccessibleChild(sal_Int64 i)
 {
     return GetItemAccessible(i);
 }
@@ -572,21 +569,21 @@ rtl::Reference<VCLXAccessibleToolBoxItem> VCLXAccessibleToolBox::GetItemAccessib
     return xChild;
 }
 
-Reference< XAccessible > SAL_CALL VCLXAccessibleToolBox::getAccessibleAtPoint( const awt::Point& _rPoint )
+rtl::Reference<comphelper::OAccessible>
+VCLXAccessibleToolBox::GetAccessibleAtPoint(const awt::Point& _rPoint)
 {
     comphelper::OExternalLockGuard aGuard( this );
 
-    Reference< XAccessible > xAccessible;
     VclPtr< ToolBox > pToolBox = GetAs< ToolBox >();
     if ( pToolBox )
     {
         ToolBox::ImplToolItems::size_type nItemPos
             = pToolBox->GetItemPos(vcl::unohelper::ConvertToVCLPoint(_rPoint));
         if ( nItemPos != ToolBox::ITEM_NOTFOUND )
-            xAccessible = getAccessibleChild( nItemPos );
+            return GetAccessibleChild(nItemPos);
     }
 
-    return xAccessible;
+    return {};
 }
 
 rtl::Reference<VCLXAccessibleToolBoxItem>

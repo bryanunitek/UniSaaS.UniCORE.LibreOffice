@@ -20,7 +20,6 @@
 #include <accessibility/vclxaccessibleheaderbar.hxx>
 #include <accessibility/vclxaccessibleheaderbaritem.hxx>
 
-#include <comphelper/accessiblecontexthelper.hxx>
 #include <o3tl/safeint.hxx>
 #include <vcl/headbar.hxx>
 #include <com/sun/star/lang/IndexOutOfBoundsException.hpp>
@@ -52,8 +51,7 @@ sal_Int64 SAL_CALL VCLXAccessibleHeaderBar::getAccessibleChildCount()
 
     return nCount;
 }
-css::uno::Reference<css::accessibility::XAccessible>
-    SAL_CALL VCLXAccessibleHeaderBar::getAccessibleChild(sal_Int64 i)
+rtl::Reference<comphelper::OAccessible> VCLXAccessibleHeaderBar::GetAccessibleChild(sal_Int64 i)
 {
     SolarMutexGuard g;
 

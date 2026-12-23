@@ -19,6 +19,8 @@
 #pragma once
 
 #include <com/sun/star/accessibility/XAccessibleValue.hpp>
+
+#include <rtl/ref.hxx>
 #include <tools/gen.hxx>
 #include <vcl/accessibility/AccessibleBrowseBoxCell.hxx>
 
@@ -37,16 +39,13 @@ private:
     virtual sal_Int64 implCreateStateSet() override;
 
 public:
-    AccessibleCheckBoxCell(const css::uno::Reference< css::accessibility::XAccessible >& _rxParent,
-                            ::vcl::IAccessibleTableProvider& _rBrowseBox,
-                            sal_Int32 _nRowPos,
-                            sal_uInt16 _nColPos,
-                            const TriState& _eState,
-                            bool _bIsTriState);
+    AccessibleCheckBoxCell(const rtl::Reference<comphelper::OAccessible>& rpParent,
+                           ::vcl::IAccessibleTableProvider& _rBrowseBox, sal_Int32 _nRowPos,
+                           sal_uInt16 _nColPos, const TriState& _eState, bool _bIsTriState);
 
     // XAccessibleContext
     virtual sal_Int64 SAL_CALL getAccessibleChildCount(  ) override;
-    virtual css::uno::Reference< css::accessibility::XAccessible > SAL_CALL getAccessibleChild( sal_Int64 i ) override;
+    virtual rtl::Reference<comphelper::OAccessible> GetAccessibleChild(sal_Int64 i) override;
     virtual sal_Int64 SAL_CALL getAccessibleIndexInParent(  ) override;
 
 

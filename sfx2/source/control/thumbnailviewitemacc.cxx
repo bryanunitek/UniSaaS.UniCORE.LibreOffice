@@ -56,12 +56,12 @@ sal_Int64 SAL_CALL ThumbnailViewItemAcc::getAccessibleChildCount()
     return 0;
 }
 
-uno::Reference< accessibility::XAccessible > SAL_CALL ThumbnailViewItemAcc::getAccessibleChild( sal_Int64 )
+rtl::Reference<comphelper::OAccessible> ThumbnailViewItemAcc::GetAccessibleChild(sal_Int64)
 {
     throw lang::IndexOutOfBoundsException();
 }
 
-uno::Reference< accessibility::XAccessible > SAL_CALL ThumbnailViewItemAcc::getAccessibleParent()
+rtl::Reference<comphelper::OAccessible> ThumbnailViewItemAcc::GetAccessibleParent()
 {
     const SolarMutexGuard aSolarGuard;
 
@@ -135,11 +135,6 @@ OUString SAL_CALL ThumbnailViewItemAcc::getAccessibleName()
     return aRet;
 }
 
-uno::Reference< accessibility::XAccessibleRelationSet > SAL_CALL ThumbnailViewItemAcc::getAccessibleRelationSet()
-{
-    return uno::Reference< accessibility::XAccessibleRelationSet >();
-}
-
 sal_Int64 SAL_CALL ThumbnailViewItemAcc::getAccessibleStateSet()
 {
     const SolarMutexGuard aSolarGuard;
@@ -183,10 +178,10 @@ lang::Locale SAL_CALL ThumbnailViewItemAcc::getLocale()
     return aRet;
 }
 
-uno::Reference< accessibility::XAccessible > SAL_CALL ThumbnailViewItemAcc::getAccessibleAtPoint( const awt::Point& )
+rtl::Reference<comphelper::OAccessible>
+ThumbnailViewItemAcc::GetAccessibleAtPoint(const awt::Point&)
 {
-    uno::Reference< accessibility::XAccessible > xRet;
-    return xRet;
+    return {};
 }
 
 awt::Rectangle ThumbnailViewItemAcc::implGetBounds()
@@ -200,15 +195,11 @@ awt::Rectangle ThumbnailViewItemAcc::implGetBounds()
         tools::Rectangle   aParentRect;
 
         // get position of the accessible parent in screen coordinates
-        uno::Reference< XAccessible > xParent = getAccessibleParent();
-        if ( xParent.is() )
+        rtl::Reference<comphelper::OAccessible> pParent = GetAccessibleParent();
+        if (pParent.is())
         {
-            uno::Reference<XAccessibleComponent> xParentComponent(xParent->getAccessibleContext(), uno::UNO_QUERY);
-            if (xParentComponent.is())
-            {
-                awt::Size aParentSize = xParentComponent->getSize();
-                aParentRect = tools::Rectangle(0, 0, aParentSize.Width, aParentSize.Height);
-            }
+            awt::Size aParentSize = pParent->getSize();
+            aParentRect = tools::Rectangle(0, 0, aParentSize.Width, aParentSize.Height);
         }
 
         aRect.Intersection( aParentRect );

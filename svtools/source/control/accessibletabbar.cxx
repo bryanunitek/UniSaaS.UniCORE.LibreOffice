@@ -28,8 +28,8 @@
 #include <com/sun/star/awt/XVclWindowPeer.hpp>
 #include <com/sun/star/lang/IndexOutOfBoundsException.hpp>
 #include <comphelper/accessiblecontexthelper.hxx>
+#include <comphelper/accessiblerelationsethelper.hxx>
 #include <cppuhelper/supportsservice.hxx>
-#include <unotools/accessiblerelationsethelper.hxx>
 #include <i18nlangtag/languagetag.hxx>
 #include <o3tl/safeint.hxx>
 #include <vcl/svapp.hxx>
@@ -173,8 +173,7 @@ sal_Int64 AccessibleTabBar::getAccessibleChildCount()
     return m_aAccessibleChildren.size();
 }
 
-
-Reference< XAccessible > AccessibleTabBar::getAccessibleChild( sal_Int64 i )
+rtl::Reference<comphelper::OAccessible> AccessibleTabBar::GetAccessibleChild(sal_Int64 i)
 {
     OExternalLockGuard aGuard( this );
 
@@ -208,8 +207,7 @@ Reference< XAccessible > AccessibleTabBar::getAccessibleChild( sal_Int64 i )
     return pChild;
 }
 
-
-Reference< XAccessible > AccessibleTabBar::getAccessibleParent(  )
+rtl::Reference<comphelper::OAccessible> AccessibleTabBar::GetAccessibleParent()
 {
     OExternalLockGuard aGuard( this );
 
@@ -273,13 +271,6 @@ OUString AccessibleTabBar::getAccessibleName(  )
     return OUString();
 }
 
-Reference< XAccessibleRelationSet > AccessibleTabBar::getAccessibleRelationSet(  )
-{
-    OExternalLockGuard aGuard( this );
-
-    return new utl::AccessibleRelationSetHelper;
-}
-
 sal_Int64 AccessibleTabBar::getAccessibleStateSet(  )
 {
     OExternalLockGuard aGuard( this );
@@ -306,26 +297,20 @@ Locale AccessibleTabBar::getLocale(  )
     return Application::GetSettings().GetLanguageTag().getLocale();
 }
 
-// XAccessibleComponent
-Reference< XAccessible > AccessibleTabBar::getAccessibleAtPoint( const awt::Point& rPoint )
+rtl::Reference<comphelper::OAccessible>
+AccessibleTabBar::GetAccessibleAtPoint(const awt::Point& rPoint)
 {
     OExternalLockGuard aGuard( this );
 
     for( sal_Int64 i = 0; i < getAccessibleChildCount(); ++i )
     {
-        Reference< XAccessible > xAcc = getAccessibleChild( i );
-        if ( xAcc.is() )
+        rtl::Reference<comphelper::OAccessible> pAcc = GetAccessibleChild(i);
+        if (pAcc.is())
         {
-            Reference< XAccessibleComponent > xComp( xAcc->getAccessibleContext(), UNO_QUERY );
-            if ( xComp.is() )
-            {
-                tools::Rectangle aRect = vcl::unohelper::ConvertToVCLRect(xComp->getBounds());
-                Point aPos = vcl::unohelper::ConvertToVCLPoint(rPoint);
-                if ( aRect.Contains( aPos ) )
-                {
-                    return xAcc;
-                }
-            }
+            tools::Rectangle aRect = vcl::unohelper::ConvertToVCLRect(pAcc->getBounds());
+            Point aPos = vcl::unohelper::ConvertToVCLPoint(rPoint);
+            if (aRect.Contains(aPos))
+                return pAcc;
         }
     }
 

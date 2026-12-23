@@ -483,10 +483,7 @@ RTFError RTFDocumentImpl::dispatchSymbol(RTFKeyword nKeyword)
                 replayRowBuffer(m_aTableBufferStack.back(), m_TopLevelTableRow.cellSprms,
                                 m_TopLevelTableRow.cellAttributes, nCells);
 
-            // The scope of the table cell defaults is one row.
-            m_aDefaultState.getTableCellSprms().clear();
-            m_aStates.top().getTableCellSprms() = m_aDefaultState.getTableCellSprms();
-            m_aStates.top().getTableCellAttributes() = m_aDefaultState.getTableCellAttributes();
+            resetTableRowCellDefaults();
 
             if (!pOuterBuffer)
             {
@@ -518,6 +515,10 @@ RTFError RTFDocumentImpl::dispatchSymbol(RTFKeyword nKeyword)
                 // We restored cell definitions, clear these now.
                 // This is necessary, as later cell definitions want to overwrite the restored ones.
                 resetTableRowProperties();
+
+            // The backup only recovers a reset within this row. A later row without a
+            // definition must inherit the previous row, not an obsolete table's cells.
+            m_BackupTopLevelTableRow.reset();
         }
         break;
         case RTFKeyword::COLUMN:

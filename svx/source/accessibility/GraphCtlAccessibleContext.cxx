@@ -104,7 +104,7 @@ SvxGraphCtrlAccessibleContext::getAccessible(const SdrObject* pObj)
             // create a new one and remember in our internal map
             Reference< XShape > xShape( Reference< XShape >::query( const_cast<SdrObject*>(pObj)->getUnoShape() ) );
 
-            AccessibleShapeInfo aShapeInfo(xShape, getAccessibleParentImpl());
+            AccessibleShapeInfo aShapeInfo(xShape, GetAccessibleParent());
             ::accessibility::AccessibleShapeTreeInfo aTreeInfo;
             aTreeInfo.SetSdrView(mpView);
             aTreeInfo.SetWindow(mpControl->GetDrawingArea()->get_ref_device().GetOwnerWindow());
@@ -128,11 +128,10 @@ SvxGraphCtrlAccessibleContext::getAccessible(const SdrObject* pObj)
     return pAccessibleShape;
 }
 
-Reference< XAccessible > SAL_CALL SvxGraphCtrlAccessibleContext::getAccessibleAtPoint( const awt::Point& rPoint )
+rtl::Reference<comphelper::OAccessible>
+SvxGraphCtrlAccessibleContext::GetAccessibleAtPoint(const awt::Point& rPoint)
 {
     ::osl::MutexGuard   aGuard( m_aMutex );
-
-    Reference< XAccessible > xAccessible;
 
     if( !mpControl )
     {
@@ -150,9 +149,9 @@ Reference< XAccessible > SAL_CALL SvxGraphCtrlAccessibleContext::getAccessibleAt
     }
 
     if( pObj )
-        xAccessible = getAccessible( pObj );
+        return getAccessible(pObj);
 
-    return xAccessible;
+    return {};
 }
 
 awt::Rectangle SvxGraphCtrlAccessibleContext::implGetBounds()
@@ -195,15 +194,15 @@ SdrObject* SvxGraphCtrlAccessibleContext::getSdrObject( sal_Int64 nIndex )
     return mpPage->GetObj( nIndex );
 }
 
-Reference< XAccessible > SAL_CALL SvxGraphCtrlAccessibleContext::getAccessibleChild( sal_Int64 nIndex )
+rtl::Reference<comphelper::OAccessible>
+SvxGraphCtrlAccessibleContext::GetAccessibleChild(sal_Int64 nIndex)
 {
     ::SolarMutexGuard aGuard;
 
     return getAccessible( getSdrObject( nIndex ) );
 }
 
-rtl::Reference<comphelper::OAccessible>
-SvxGraphCtrlAccessibleContext::getAccessibleParentImpl() const
+rtl::Reference<comphelper::OAccessible> SvxGraphCtrlAccessibleContext::GetAccessibleParent()
 {
     SolarMutexGuard aGuard;
 
@@ -211,11 +210,6 @@ SvxGraphCtrlAccessibleContext::getAccessibleParentImpl() const
         throw DisposedException();
 
     return mpControl->GetDrawingArea()->get_accessible_parent();
-}
-
-Reference<XAccessible> SAL_CALL SvxGraphCtrlAccessibleContext::getAccessibleParent()
-{
-    return getAccessibleParentImpl();
 }
 
 sal_Int16 SAL_CALL SvxGraphCtrlAccessibleContext::getAccessibleRole()
@@ -236,16 +230,6 @@ OUString SAL_CALL SvxGraphCtrlAccessibleContext::getAccessibleName()
     ::SolarMutexGuard aGuard;
     return msName;
 }
-
-
-/** Return empty reference to indicate that the relation set is not
-    supported.
-*/
-Reference< XAccessibleRelationSet > SAL_CALL SvxGraphCtrlAccessibleContext::getAccessibleRelationSet()
-{
-    return Reference< XAccessibleRelationSet >();
-}
-
 
 sal_Int64 SAL_CALL SvxGraphCtrlAccessibleContext::getAccessibleStateSet()
 {
@@ -275,7 +259,7 @@ lang::Locale SAL_CALL SvxGraphCtrlAccessibleContext::getLocale()
 {
     ::SolarMutexGuard aGuard;
 
-    rtl::Reference<comphelper::OAccessible> pParent = getAccessibleParentImpl();
+    rtl::Reference<comphelper::OAccessible> pParent = GetAccessibleParent();
     if (pParent.is())
         return pParent->getLocale();
 

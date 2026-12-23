@@ -34,6 +34,7 @@
 #include <formulacell.hxx>
 #include <patattr.hxx>
 #include <attrib.hxx>
+#include <xedbdata.hxx>
 #include <xehelper.hxx>
 #include <xecontent.hxx>
 #include <xeescher.hxx>
@@ -179,10 +180,11 @@ XclExpArrayRef XclExpArrayBuffer::FindArray( const ScTokenArray& rScTokArr, cons
 
 // Shared formulas ============================================================
 
-XclExpShrfmla::XclExpShrfmla( const XclTokenArrayRef& xTokArr, const ScAddress& rScPos ) :
-    XclExpRangeFmlaBase( EXC_ID_SHRFMLA, 10 + xTokArr->GetSize(), rScPos ),
-    mxTokArr( xTokArr ),
-    mnUsedCount( 1 )
+XclExpShrfmla::XclExpShrfmla(const XclTokenArrayRef& xTokArr, const ScAddress& rScPos,
+                             sal_uInt32 nSharedIndex)
+    : XclExpRangeFmlaBase(EXC_ID_SHRFMLA, 10 + xTokArr->GetSize(), rScPos)
+    , mxTokArr(xTokArr)
+    , mnSharedIndex(nSharedIndex)
 {
 }
 
@@ -245,6 +247,13 @@ bool XclExpShrfmlaBuffer::IsValidTokenArray( const ScTokenArray& rArray ) const
             case svExternalName:
                 // External references aren't allowed.
                 return false;
+            case svIndex:
+            {
+                if (p->GetOpCode() == ocTableRef)
+                    // Excel's shared formula cannot include a structured table reference.
+                    return false;
+            }
+            break;
             default:
                 ;
         }
@@ -278,7 +287,7 @@ XclExpShrfmlaRef XclExpShrfmlaBuffer::CreateOrExtendShrfmla(
     {
         // create a new record
         XclTokenArrayRef xTokArr = GetFormulaCompiler().CreateFormula( EXC_FMLATYPE_SHARED, *pShrdScTokArr, &rScPos );
-        xRec = new XclExpShrfmla( xTokArr, rScPos );
+        xRec = new XclExpShrfmla(xTokArr, rScPos, sal_uInt32(maRecMap.size()));
         maRecMap[ pShrdScTokArr ] = xRec;
     }
     else
@@ -646,8 +655,7 @@ void XclExpNumberCell::SaveXml( XclExpXmlStream& rStrm )
     sax_fastparser::FSHelperPtr& rWorksheet = rStrm.GetCurrentStream();
     rWorksheet->startElement( XML_c,
             XML_r, XclXmlUtils::ToOString(rStrm.GetRoot().GetStringBuf(), GetXclPos()).getStr(),
-            XML_s, lcl_GetStyleId(rStrm, *this),
-            XML_t, "n"
+            XML_s, lcl_GetStyleId(rStrm, *this)
             // OOXTODO: XML_cm, XML_vm, XML_ph
     );
     rWorksheet->startElement(XML_v);
@@ -939,6 +947,52 @@ void XclExpFormulaCell::Save( XclExpStream& rStrm )
         mxStringRec->Save( rStrm );
 }
 
+namespace
+{
+// Whether the token is a reference of any kind: a cell, a range, a name, or one of another
+// document.
+bool lcl_isReference(const formula::FormulaToken& rToken)
+{
+    switch (rToken.GetType())
+    {
+        case formula::svSingleRef:
+        case formula::svDoubleRef:
+        case formula::svIndex:
+        case formula::svExternalSingleRef:
+        case formula::svExternalDoubleRef:
+        case formula::svExternalName:
+            return true;
+        default:
+            return false;
+    }
+}
+
+// Whether everything behind the @ at the head of the array is one reference, the signs in front
+// of it and at most the spilled-range operator behind it. Nothing there computes, so the value
+// is the reference reduced to one cell, which is what a cell without the array marking means
+// anyway.
+bool lcl_isReferenceOperand(const ScTokenArray& rTokens)
+{
+    bool bSeenReference = false;
+    for (sal_uInt16 nPosition = 1; nPosition < rTokens.GetLen(); ++nPosition)
+    {
+        const formula::FormulaToken* pToken = rTokens.TokenAt(nPosition);
+        const OpCode eOp = pToken->GetOpCode();
+        if (!bSeenReference && (eOp == ocAdd || eOp == ocSub || eOp == ocNegSub))
+            continue;
+        if (!bSeenReference && lcl_isReference(*pToken))
+        {
+            bSeenReference = true;
+            continue;
+        }
+        if (bSeenReference && eOp == ocSpill)
+            continue;
+        return false;
+    }
+    return bSeenReference;
+}
+}
+
 void XclExpFormulaCell::SaveXml( XclExpXmlStream& rStrm )
 {
     const char* sType = nullptr;
@@ -1030,14 +1084,14 @@ void XclExpFormulaCell::SaveXml( XclExpXmlStream& rStrm )
     if (bWriteFormula)
     {
         ScTokenArray aTokenArray(*mrScFmlaCell.GetCode());
-        // OOXML expresses the @ of a plain =@ref# cell by leaving it out and keeping the
-        // cell a non-array formula. Write it the same way, so a reader that does not know
-        // the _xlfn.SINGLE call still gets the formula.
+        // OOXML expresses the @ over a reference by leaving it out and keeping the cell a
+        // plain formula. Write it the same way, so a reader that does not know the
+        // _xlfn.SINGLE call still gets the formula. An operand that computes keeps the call,
+        // where it is the call that says the result is reduced.
         if (!bDynamicArrayMaster && mrScFmlaCell.GetMatrixFlag() == ScMatrixMode::NONE
-            && aTokenArray.GetLen() == 3
+            && aTokenArray.GetLen() > 1
             && aTokenArray.TokenAt(0)->GetOpCode() == ocSingleValue
-            && aTokenArray.TokenAt(1)->GetType() == formula::svSingleRef
-            && aTokenArray.TokenAt(2)->GetOpCode() == ocSpill)
+            && lcl_isReferenceOperand(aTokenArray))
         {
             aTokenArray.RemoveToken(0, 1);
         }
@@ -1073,16 +1127,42 @@ void XclExpFormulaCell::SaveXml( XclExpXmlStream& rStrm )
         }
         if (bValid)
         {
+            // The first cell of a shared formula holds the formula text and the range of the
+            // cells that share it. Every cell names the shared formula by its index, and the
+            // other cells hold no text.
+            const XclExpShrfmla* pSharedFormula
+                = dynamic_cast<const XclExpShrfmla*>(mxAddRec.get());
+            const bool bSharedFormulaBase
+                = pSharedFormula && pSharedFormula->IsBasePos(GetXclCol(), GetXclRow());
             if (!bTagStarted)
             {
-                rWorksheet->startElement(XML_f, XML_aca,
-                                         ToPsz((mxTokArr && mxTokArr->IsVolatile())
-                                               || (mxAddRec && mxAddRec->IsVolatile())));
+                OString sSharedIndex;
+                OStringBuffer sSharedRange;
+                if (pSharedFormula)
+                {
+                    sSharedIndex = OString::number(pSharedFormula->GetSharedIndex());
+                    const XclRange& rRange = pSharedFormula->GetXclRange();
+                    XclXmlUtils::ToOString(sSharedRange, rRange.maFirst);
+                    if (rRange.GetColCount() > 1 || rRange.GetRowCount() > 1)
+                    {
+                        sSharedRange.append(':');
+                        XclXmlUtils::ToOString(sSharedRange, rRange.maLast);
+                    }
+                }
+                rWorksheet->startElement(XML_f,
+                        XML_aca, ToPsz((mxTokArr && mxTokArr->IsVolatile())
+                                       || (mxAddRec && mxAddRec->IsVolatile())),
+                        XML_t, pSharedFormula ? "shared" : nullptr,
+                        XML_ref, bSharedFormulaBase ? sSharedRange.getStr() : nullptr,
+                        XML_si, pSharedFormula ? sSharedIndex.getStr() : nullptr);
                 bTagStarted = true;
             }
-            rWorksheet->writeEscaped(XclXmlUtils::ToOUString(
-                rStrm.GetRoot().GetCompileFormulaContext(), mrScFmlaCell.aPos, &aTokenArray,
-                mrScFmlaCell.GetErrCode()));
+            if (!pSharedFormula || bSharedFormulaBase)
+            {
+                rWorksheet->writeEscaped(XclXmlUtils::ToOUString(
+                    rStrm.GetRoot().GetCompileFormulaContext(), mrScFmlaCell.aPos, &aTokenArray,
+                    mrScFmlaCell.GetErrCode()));
+            }
         }
     }
 
@@ -1457,8 +1537,7 @@ void XclExpRkCell::WriteXmlContents( XclExpXmlStream& rStrm, const XclAddress& r
     sax_fastparser::FSHelperPtr& rWorksheet = rStrm.GetCurrentStream();
     rWorksheet->startElement( XML_c,
             XML_r, XclXmlUtils::ToOString(rStrm.GetRoot().GetStringBuf(), rAddress).getStr(),
-            XML_s, lcl_GetStyleId(rStrm, nXFId),
-            XML_t, "n"
+            XML_s, lcl_GetStyleId(rStrm, nXFId)
             // OOXTODO: XML_cm, XML_vm, XML_ph
     );
     rWorksheet->startElement( XML_v );
@@ -1708,8 +1787,8 @@ XclExpColinfo::XclExpColinfo( const XclExpRoot& rRoot,
     SCTAB nScTab = GetCurrScTab();
 
     // column default format
-    maXFId.mnXFId = GetXFBuffer().Insert(
-        rDoc.GetMostUsedPattern( nScCol, 0, nLastScRow, nScTab ), GetDefApiScript() );
+    maDefPattern.setScPatternAttr( rDoc.GetMostUsedPattern( nScCol, 0, nLastScRow, nScTab ) );
+    maXFId.mnXFId = GetXFBuffer().Insert( maDefPattern.getScPatternAttr(), GetDefApiScript() );
 
     // column width. If column is hidden then we should return real value (not zero)
     sal_uInt16 nScWidth = rDoc.GetColWidth( nScCol, nScTab, false );
@@ -1814,6 +1893,12 @@ void XclExpColinfoBuffer::Initialize( SCROW nLastScRow )
            mnHighestOutlineLevel = maOutlineBfr.GetLevel();
         }
     }
+}
+
+const ScPatternAttr* XclExpColinfoBuffer::GetDefPattern( SCCOL nScCol ) const
+{
+    const XclExpColinfo* pColInfo = maColInfos.GetRecord( static_cast< size_t >( nScCol ) );
+    return pColInfo ? pColInfo->GetDefPattern() : nullptr;
 }
 
 void XclExpColinfoBuffer::Finalize( ScfUInt16Vec& rXFIndexes, bool bXLS )
@@ -2284,6 +2369,11 @@ void XclExpRowBuffer::AppendCell( XclExpCellRef const & xCell, bool bIsMergedBas
     GetOrCreateRow( xCell->GetXclRow(), false ).AppendCell( xCell, bIsMergedBase );
 }
 
+void XclExpRowBuffer::CreateEmptyRow( SCROW nScRow )
+{
+    GetOrCreateRow( static_cast< sal_uInt32 >( nScRow ), true );
+}
+
 void XclExpRowBuffer::CreateRows( SCROW nFirstFreeScRow )
 {
     if( nFirstFreeScRow > 0 )
@@ -2586,6 +2676,69 @@ XclExpRow& XclExpRowBuffer::GetOrCreateRow( sal_uInt32 nXclRow, bool bRowAlwaysE
 
 // Cell Table
 
+namespace {
+
+/** The reach of a column's default format, and whether that format merges cells. */
+struct XclExpColDefault
+{
+    SCCOL               nLastEqualScCol;    /// Last column whose default format is the same one.
+    bool                bMergeFree;         /// True = the format holds no merge and no overlap.
+};
+
+/** One area of the used area of a sheet: a range of columns of one row that share a format,
+    with the cell at its start. */
+struct XclExpUsedArea
+{
+    SCCOL               nScCol;
+    SCCOL               nLastScCol;
+    ScRefCellValue      aScCell;
+    CellAttributeHolder aPattern;
+};
+
+/** Reads the default format of every column from 0 to nMaxScCol, and works out how far to the
+    right each of those formats stays the same. */
+std::vector< XclExpColDefault > lcl_GetColumnDefaults(
+        const XclExpColinfoBuffer& rColInfoBuffer, SCCOL nMaxScCol )
+{
+    std::vector< XclExpColDefault > aColDefaults( nMaxScCol + 1, { nMaxScCol, false } );
+    for( SCCOL nScCol = nMaxScCol; nScCol >= 0; --nScCol )
+    {
+        const ScPatternAttr* pDefPattern = rColInfoBuffer.GetDefPattern( nScCol );
+        aColDefaults[ nScCol ].nLastEqualScCol =
+            (nScCol < nMaxScCol) && ScPatternAttr::areSame( pDefPattern, rColInfoBuffer.GetDefPattern( nScCol + 1 ) )
+                ? aColDefaults[ nScCol + 1 ].nLastEqualScCol
+                : nScCol;
+        if( pDefPattern )
+        {
+            const SfxItemSet& rItemSet = pDefPattern->GetItemSet();
+            aColDefaults[ nScCol ].bMergeFree = !rItemSet.Get( ATTR_MERGE ).IsMerged()
+                && !rItemSet.Get( ATTR_MERGE_FLAG ).IsOverlapped();
+        }
+    }
+    return aColDefaults;
+}
+
+/** True, if every area of the passed row is a blank cell that carries the default format of
+    its own columns. XclExpRow::Finalize drops the records of such cells again, so the row can
+    go without any. */
+bool lcl_RowWritesNoCell( const std::vector< XclExpUsedArea >& rRowAreas,
+        const std::vector< XclExpColDefault >& rColDefaults, const XclExpColinfoBuffer& rColInfoBuffer )
+{
+    for( const XclExpUsedArea& rArea : rRowAreas )
+    {
+        if( (rArea.aScCell.getType() != CELLTYPE_NONE)
+            || !rArea.aPattern
+            || !rColDefaults[ rArea.nScCol ].bMergeFree
+            || (rColDefaults[ rArea.nScCol ].nLastEqualScCol < rArea.nLastScCol)
+            || !ScPatternAttr::areSame( rArea.aPattern.getScPatternAttr(),
+                                        rColInfoBuffer.GetDefPattern( rArea.nScCol ) ) )
+            return false;
+    }
+    return true;
+}
+
+} // namespace
+
 XclExpCellTable::XclExpCellTable( const XclExpRoot& rRoot ) :
     XclExpRoot( rRoot ),
     maColInfoBfr( rRoot ),
@@ -2656,175 +2809,245 @@ XclExpCellTable::XclExpCellTable( const XclExpRoot& rRoot ) :
     SCROW nLastIterScRow = ulimit_cast< SCROW >( nLastUsedScRow, nMaxScRow );
     ScUsedAreaIterator aIt( rDoc, nScTab, 0, 0, nLastIterScCol, nLastIterScRow );
 
+    // Collect table header ranges for the current sheet so that numeric
+    // cells in table headers are exported as shared strings (not numbers).
+    std::vector<ScRange> aTableHeaderRanges;
+    if (GetOutput() == EXC_OUTPUT_XML_2007)
+    {
+        rtl::Reference<XclExpTables> xTables = GetTablesManager().GetTablesBySheet(nScTab);
+        if (xTables)
+            xTables->GetHeaderRows(aTableHeaderRanges);
+    }
+
     // activate the correct segment and sub segment at the progress bar
     GetProgressBar().ActivateCreateRowsSegment();
 
-    for( bool bIt = aIt.GetNext(); bIt; bIt = aIt.GetNext() )
+    const std::vector< XclExpColDefault > aColDefaults = lcl_GetColumnDefaults( maColInfoBfr, nMaxScCol );
+
+    // a row is judged as a whole, so its areas are collected before any record is made
+    std::vector< XclExpUsedArea > aRowAreas;
+
+    /*  The last row of a block of rows that write no cell record. Such rows still take part in
+        the default row format, and one call for the last of them inserts the few ROW records
+        that the block needs. */
+    SCROW nPendingEmptyScRow = -1;
+
+    for( bool bIt = aIt.GetNext(); bIt; )
     {
-        SCCOL nScCol = aIt.GetStartCol();
-        SCROW nScRow = aIt.GetRow();
-        SCCOL nLastScCol = aIt.GetEndCol();
-        ScAddress aScPos( nScCol, nScRow, nScTab );
-
-        XclAddress aXclPos( static_cast< sal_uInt16 >( nScCol ), static_cast< sal_uInt32 >( nScRow ) );
-        sal_uInt16 nLastXclCol = static_cast< sal_uInt16 >( nLastScCol );
-
-        const ScRefCellValue& rScCell = aIt.GetCell();
-        XclExpCellRef xCell;
-
-        const ScPatternAttr* pPattern = aIt.GetPattern();
-
-        // handle overlapped merged cells before creating the cell record
-        sal_uInt32 nMergeBaseXFId = EXC_XFID_NOTFOUND;
-        bool bIsMergedBase = false;
-        if( pPattern )
+        const SCROW nScRow = aIt.GetRow();
+        aRowAreas.clear();
+        do
         {
-            const SfxItemSet& rItemSet = pPattern->GetItemSet();
-            // base cell in a merged range
-            const ScMergeAttr& rMergeItem = rItemSet.Get( ATTR_MERGE );
-            bIsMergedBase = rMergeItem.IsMerged();
-            /*  overlapped cell in a merged range; in Excel all merged cells
-                must contain same XF index, for correct border */
-            const ScMergeFlagAttr& rMergeFlagItem = rItemSet.Get( ATTR_MERGE_FLAG );
-            if( rMergeFlagItem.IsOverlapped() )
-                nMergeBaseXFId = mxMergedcells->GetBaseXFId( aScPos );
+            aRowAreas.push_back( { aIt.GetStartCol(), aIt.GetEndCol(), aIt.GetCell(), aIt.GetPattern() } );
+            bIt = aIt.GetNext();
+        }
+        while( bIt && (aIt.GetRow() == nScRow) );
+
+        if( lcl_RowWritesNoCell( aRowAreas, aColDefaults, maColInfoBfr ) )
+        {
+            nPendingEmptyScRow = nScRow;
+            // the cells still belong to the data validation ranges that their columns carry
+            for( const XclExpUsedArea& rArea : aRowAreas )
+            {
+                const SfxItemSet& rItemSet = rArea.aPattern.getScPatternAttr()->GetItemSet();
+                if( ScfTools::CheckItem( rItemSet, ATTR_VALIDDATA, false ) )
+                {
+                    ScRange aScRange( rArea.nScCol, nScRow, nScTab, rArea.nLastScCol, nScRow, nScTab );
+                    mxDval->InsertCellRange( aScRange, rItemSet.Get( ATTR_VALIDDATA ).GetValue() );
+                }
+            }
+            continue;
         }
 
-        OUString aAddNoteText;    // additional text to be appended to a note
-
-        switch (rScCell.getType())
+        if( nPendingEmptyScRow >= 0 )
         {
-            case CELLTYPE_VALUE:
-            {
-                double fValue = rScCell.getDouble();
-
-                if (pPattern)
-                {
-                    OUString aUrl = pPattern->GetItem(ATTR_HYPERLINK).GetValue();
-                    if (!aUrl.isEmpty())
-                    {
-                        rtl::Reference<XclExpHyperlink> aLink =
-                            new XclExpHyperlink(GetRoot(), SvxURLField(aUrl, aUrl), aScPos);
-                        mxHyperlinkList->AppendRecord(aLink);
-                    }
-                }
-
-                // try to create a Boolean cell
-                if( pPattern && ((fValue == 0.0) || (fValue == 1.0)) )
-                {
-                    sal_uInt32 nScNumFmt = pPattern->GetItem( ATTR_VALUE_FORMAT ).GetValue();
-                    if( rFormatter.GetType( nScNumFmt ) == SvNumFormatType::LOGICAL )
-                        xCell = new XclExpBooleanCell(
-                            GetRoot(), aXclPos, pPattern, nMergeBaseXFId, fValue != 0.0 );
-                }
-
-                // try to create an RK value (compressed floating-point number)
-                sal_Int32 nRkValue;
-                if( !xCell && XclTools::GetRKFromDouble( nRkValue, fValue ) )
-                    xCell = new XclExpRkCell(
-                        GetRoot(), aXclPos, pPattern, nMergeBaseXFId, nRkValue );
-
-                // else: simple floating-point number cell
-                if( !xCell )
-                    xCell = new XclExpNumberCell(
-                        GetRoot(), aXclPos, pPattern, nMergeBaseXFId, fValue );
-            }
-            break;
-
-            case CELLTYPE_STRING:
-            {
-                xCell = new XclExpLabelCell(
-                    GetRoot(), aXclPos, pPattern, nMergeBaseXFId, rScCell.getSharedString()->getString());
-            }
-            break;
-
-            case CELLTYPE_EDIT:
-            {
-                XclExpHyperlinkHelper aLinkHelper( GetRoot(), aScPos );
-                xCell = new XclExpLabelCell(
-                    GetRoot(), aXclPos, pPattern, nMergeBaseXFId, rScCell.getEditText(), aLinkHelper);
-
-                // add a single created HLINK record to the record list
-                if( aLinkHelper.HasLinkRecord() )
-                    mxHyperlinkList->AppendRecord( aLinkHelper.GetLinkRecord() );
-                // add list of multiple URLs to the additional cell note text
-                if( aLinkHelper.HasMultipleUrls() )
-                    aAddNoteText = ScGlobal::addToken( aAddNoteText, aLinkHelper.GetUrlList(), '\n', 2 );
-            }
-            break;
-
-            case CELLTYPE_FORMULA:
-            {
-                if (pPattern)
-                {
-                    OUString aUrl = pPattern->GetItem(ATTR_HYPERLINK).GetValue();
-                    if (!aUrl.isEmpty())
-                    {
-                        rtl::Reference<XclExpHyperlink> aLink =
-                            new XclExpHyperlink(GetRoot(), SvxURLField(aUrl, aUrl), aScPos);
-                        mxHyperlinkList->AppendRecord(aLink);
-                    }
-                }
-
-                xCell = new XclExpFormulaCell(
-                    GetRoot(), aXclPos, pPattern, nMergeBaseXFId,
-                    *rScCell.getFormula(), maArrayBfr, maShrfmlaBfr, maTableopBfr);
-            }
-            break;
-
-            default:
-                OSL_FAIL( "XclExpCellTable::XclExpCellTable - unknown cell type" );
-                [[fallthrough]];
-            case CELLTYPE_NONE:
-            {
-                xCell = new XclExpBlankCell(
-                    GetRoot(), aXclPos, nLastXclCol, pPattern, nMergeBaseXFId );
-            }
-            break;
+            maRowBfr.CreateEmptyRow( nPendingEmptyScRow );
+            nPendingEmptyScRow = -1;
         }
 
-        assert(xCell && "can only reach here with xCell set");
-
-        // insert the cell into the current row
-        maRowBfr.AppendCell( xCell, bIsMergedBase );
-
-        if ( !aAddNoteText.isEmpty()  )
-            mxNoteList->AppendNewRecord( new XclExpNote( GetRoot(), aScPos, nullptr, aAddNoteText ) );
-
-        // other sheet contents
-        if( pPattern )
+        for( const XclExpUsedArea& rArea : aRowAreas )
         {
-            const SfxItemSet& rItemSet = pPattern->GetItemSet();
+            const SCCOL nScCol = rArea.nScCol;
+            const SCCOL nLastScCol = rArea.nLastScCol;
+            ScAddress aScPos( nScCol, nScRow, nScTab );
 
-            // base cell in a merged range
-            if( bIsMergedBase )
+            XclAddress aXclPos( static_cast< sal_uInt16 >( nScCol ), static_cast< sal_uInt32 >( nScRow ) );
+            sal_uInt16 nLastXclCol = static_cast< sal_uInt16 >( nLastScCol );
+
+            const ScRefCellValue& rScCell = rArea.aScCell;
+            XclExpCellRef xCell;
+
+            const ScPatternAttr* pPattern = rArea.aPattern.getScPatternAttr();
+
+            // handle overlapped merged cells before creating the cell record
+            sal_uInt32 nMergeBaseXFId = EXC_XFID_NOTFOUND;
+            bool bIsMergedBase = false;
+            if( pPattern )
             {
+                const SfxItemSet& rItemSet = pPattern->GetItemSet();
+                // base cell in a merged range
                 const ScMergeAttr& rMergeItem = rItemSet.Get( ATTR_MERGE );
-                ScRange aScRange( aScPos );
-                aScRange.aEnd.IncCol( rMergeItem.GetColMerge() - 1 );
-                aScRange.aEnd.IncRow( rMergeItem.GetRowMerge() - 1 );
-                sal_uInt32 nXFId = xCell->GetFirstXFId();
-                // blank cells merged vertically may occur repeatedly
-                OSL_ENSURE( (aScRange.aStart.Col() == aScRange.aEnd.Col()) || (nScCol == nLastScCol),
-                    "XclExpCellTable::XclExpCellTable - invalid repeated blank merged cell" );
-                for( SCCOL nIndex = nScCol; nIndex <= nLastScCol; ++nIndex )
-                {
-                    mxMergedcells->AppendRange( aScRange, nXFId );
-                    aScRange.aStart.IncCol();
-                    aScRange.aEnd.IncCol();
-                }
+                bIsMergedBase = rMergeItem.IsMerged();
+                /*  overlapped cell in a merged range; in Excel all merged cells
+                    must contain same XF index, for correct border */
+                const ScMergeFlagAttr& rMergeFlagItem = rItemSet.Get( ATTR_MERGE_FLAG );
+                if( rMergeFlagItem.IsOverlapped() )
+                    nMergeBaseXFId = mxMergedcells->GetBaseXFId( aScPos );
             }
 
-            // data validation
-            if( ScfTools::CheckItem( rItemSet, ATTR_VALIDDATA, false ) )
+            OUString aAddNoteText;    // additional text to be appended to a note
+
+            switch (rScCell.getType())
             {
-                sal_uInt32 nScHandle = rItemSet.Get( ATTR_VALIDDATA ).GetValue();
-                ScRange aScRange( aScPos );
-                aScRange.aEnd.SetCol( nLastScCol );
-                mxDval->InsertCellRange( aScRange, nScHandle );
+                case CELLTYPE_VALUE:
+                {
+                    double fValue = rScCell.getDouble();
+
+                    // If the cell is in a table header row, force export as shared string
+                    if (std::any_of(aTableHeaderRanges.begin(), aTableHeaderRanges.end(),
+                            [&aScPos](const ScRange& rRange) { return rRange.Contains(aScPos); }))
+                    {
+                        OUString aStr;
+                        const Color* pColor = nullptr;
+                        sal_uInt32 nScNumFmt = pPattern
+                            ? pPattern->GetItem(ATTR_VALUE_FORMAT).GetValue() : 0;
+                        rFormatter.GetOutputString(fValue, nScNumFmt, aStr, &pColor);
+                        xCell = new XclExpLabelCell(
+                            GetRoot(), aXclPos, pPattern, nMergeBaseXFId, aStr);
+                        break;
+                    }
+
+                    if (pPattern)
+                    {
+                        OUString aUrl = pPattern->GetItem(ATTR_HYPERLINK).GetValue();
+                        if (!aUrl.isEmpty())
+                        {
+                            rtl::Reference<XclExpHyperlink> aLink =
+                                new XclExpHyperlink(GetRoot(), SvxURLField(aUrl, aUrl), aScPos);
+                            mxHyperlinkList->AppendRecord(aLink);
+                        }
+                    }
+
+                    // try to create a Boolean cell
+                    if( pPattern && ((fValue == 0.0) || (fValue == 1.0)) )
+                    {
+                        sal_uInt32 nScNumFmt = pPattern->GetItem( ATTR_VALUE_FORMAT ).GetValue();
+                        if( rFormatter.GetType( nScNumFmt ) == SvNumFormatType::LOGICAL )
+                            xCell = new XclExpBooleanCell(
+                                GetRoot(), aXclPos, pPattern, nMergeBaseXFId, fValue != 0.0 );
+                    }
+
+                    // try to create an RK value (compressed floating-point number)
+                    sal_Int32 nRkValue;
+                    if( !xCell && XclTools::GetRKFromDouble( nRkValue, fValue ) )
+                        xCell = new XclExpRkCell(
+                            GetRoot(), aXclPos, pPattern, nMergeBaseXFId, nRkValue );
+
+                    // else: simple floating-point number cell
+                    if( !xCell )
+                        xCell = new XclExpNumberCell(
+                            GetRoot(), aXclPos, pPattern, nMergeBaseXFId, fValue );
+                }
+                break;
+
+                case CELLTYPE_STRING:
+                {
+                    xCell = new XclExpLabelCell(
+                        GetRoot(), aXclPos, pPattern, nMergeBaseXFId, rScCell.getSharedString()->getString());
+                }
+                break;
+
+                case CELLTYPE_EDIT:
+                {
+                    XclExpHyperlinkHelper aLinkHelper( GetRoot(), aScPos );
+                    xCell = new XclExpLabelCell(
+                        GetRoot(), aXclPos, pPattern, nMergeBaseXFId, rScCell.getEditText(), aLinkHelper);
+
+                    // add a single created HLINK record to the record list
+                    if( aLinkHelper.HasLinkRecord() )
+                        mxHyperlinkList->AppendRecord( aLinkHelper.GetLinkRecord() );
+                    // add list of multiple URLs to the additional cell note text
+                    if( aLinkHelper.HasMultipleUrls() )
+                        aAddNoteText = ScGlobal::addToken( aAddNoteText, aLinkHelper.GetUrlList(), '\n', 2 );
+                }
+                break;
+
+                case CELLTYPE_FORMULA:
+                {
+                    if (pPattern)
+                    {
+                        OUString aUrl = pPattern->GetItem(ATTR_HYPERLINK).GetValue();
+                        if (!aUrl.isEmpty())
+                        {
+                            rtl::Reference<XclExpHyperlink> aLink =
+                                new XclExpHyperlink(GetRoot(), SvxURLField(aUrl, aUrl), aScPos);
+                            mxHyperlinkList->AppendRecord(aLink);
+                        }
+                    }
+
+                    xCell = new XclExpFormulaCell(
+                        GetRoot(), aXclPos, pPattern, nMergeBaseXFId,
+                        *rScCell.getFormula(), maArrayBfr, maShrfmlaBfr, maTableopBfr);
+                }
+                break;
+
+                default:
+                    OSL_FAIL( "XclExpCellTable::XclExpCellTable - unknown cell type" );
+                    [[fallthrough]];
+                case CELLTYPE_NONE:
+                {
+                    xCell = new XclExpBlankCell(
+                        GetRoot(), aXclPos, nLastXclCol, pPattern, nMergeBaseXFId );
+                }
+                break;
+            }
+
+            assert(xCell && "can only reach here with xCell set");
+
+            // insert the cell into the current row
+            maRowBfr.AppendCell( xCell, bIsMergedBase );
+
+            if ( !aAddNoteText.isEmpty()  )
+                mxNoteList->AppendNewRecord( new XclExpNote( GetRoot(), aScPos, nullptr, aAddNoteText ) );
+
+            // other sheet contents
+            if( pPattern )
+            {
+                const SfxItemSet& rItemSet = pPattern->GetItemSet();
+
+                // base cell in a merged range
+                if( bIsMergedBase )
+                {
+                    const ScMergeAttr& rMergeItem = rItemSet.Get( ATTR_MERGE );
+                    ScRange aScRange( aScPos );
+                    aScRange.aEnd.IncCol( rMergeItem.GetColMerge() - 1 );
+                    aScRange.aEnd.IncRow( rMergeItem.GetRowMerge() - 1 );
+                    sal_uInt32 nXFId = xCell->GetFirstXFId();
+                    // blank cells merged vertically may occur repeatedly
+                    OSL_ENSURE( (aScRange.aStart.Col() == aScRange.aEnd.Col()) || (nScCol == nLastScCol),
+                        "XclExpCellTable::XclExpCellTable - invalid repeated blank merged cell" );
+                    for( SCCOL nIndex = nScCol; nIndex <= nLastScCol; ++nIndex )
+                    {
+                        mxMergedcells->AppendRange( aScRange, nXFId );
+                        aScRange.aStart.IncCol();
+                        aScRange.aEnd.IncCol();
+                    }
+                }
+
+                // data validation
+                if( ScfTools::CheckItem( rItemSet, ATTR_VALIDDATA, false ) )
+                {
+                    sal_uInt32 nScHandle = rItemSet.Get( ATTR_VALIDDATA ).GetValue();
+                    ScRange aScRange( aScPos );
+                    aScRange.aEnd.SetCol( nLastScCol );
+                    mxDval->InsertCellRange( aScRange, nScHandle );
+                }
             }
         }
     }
+
+    if( nPendingEmptyScRow >= 0 )
+        maRowBfr.CreateEmptyRow( nPendingEmptyScRow );
 
     // create missing row settings for rows anyhow flagged or with outlines
     maRowBfr.CreateRows( ::std::max( nFirstUnflaggedScRow, nFirstUngroupedScRow ) );

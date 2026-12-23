@@ -172,8 +172,8 @@ public:
     void AddShapeContext(const SdrObject *pObj,
                              rtl::Reference < ::accessibility::AccessibleShape > const & xAccShape);
 
-    void AddGroupContext(const SdrObject *pParentObj,
-                    css::uno::Reference < css::accessibility::XAccessible > const & xAccParent);
+    void AddGroupContext(const SdrObject* pParentObj,
+                         const rtl::Reference<comphelper::OAccessible>& rpAccParent);
     void RemoveGroupContext(const SdrObject *pParentObj);
 
     const SwRect& GetVisArea() const;
@@ -267,8 +267,8 @@ public:
     ) override;
     virtual ::accessibility::AccessibleControlShape* GetAccControlShapeFromModel
         (css::beans::XPropertySet* pSet) override;
-    virtual css::accessibility::XAccessible*   GetAccessibleCaption (
-        const css::uno::Reference< css::drawing::XShape > & xShape) override;
+    virtual comphelper::OAccessible*
+    GetAccessibleCaption(const css::uno::Reference<css::drawing::XShape>& xShape) override;
 
     // additional Core/Pixel conversions for internal use; also works
     // for preview

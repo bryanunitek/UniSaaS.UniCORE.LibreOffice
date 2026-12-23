@@ -26,7 +26,6 @@
 #include <com/sun/star/accessibility/AccessibleTextType.hpp>
 #include <com/sun/star/lang/IndexOutOfBoundsException.hpp>
 #include <comphelper/accessiblecontexthelper.hxx>
-#include <comphelper/string.hxx>
 #include <vcl/svapp.hxx>
 #include <vcl/window.hxx>
 #include <vcl/mnemonic.hxx>
@@ -176,8 +175,7 @@ sal_Int64 VCLXAccessibleEdit::getAccessibleChildCount()
     return 0;
 }
 
-
-Reference< XAccessible > VCLXAccessibleEdit::getAccessibleChild( sal_Int64 )
+rtl::Reference<comphelper::OAccessible> VCLXAccessibleEdit::GetAccessibleChild(sal_Int64)
 {
     throw IndexOutOfBoundsException();
 }
@@ -188,7 +186,7 @@ OUString VCLXAccessibleEdit::getAccessibleName()
 
     // for combobox edit, return name of the parent
     if (isComboBoxChild())
-        return getAccessibleParent()->getAccessibleContext()->getAccessibleName();
+        return GetAccessibleParent()->getAccessibleName();
 
     return VCLXAccessibleTextComponent::getAccessibleName();
 }
@@ -598,14 +596,8 @@ sal_Bool VCLXAccessibleEdit::setText( const OUString& sText )
 
 bool VCLXAccessibleEdit::isComboBoxChild()
 {
-    Reference<XAccessible> xParent = getAccessibleParent();
-    if (xParent.is())
-    {
-        Reference<XAccessibleContext> xParentContext = xParent->getAccessibleContext();
-        if (xParentContext.is() && xParentContext->getAccessibleRole() == AccessibleRole::COMBO_BOX)
-            return true;
-    }
-    return false;
+    rtl::Reference<comphelper::OAccessible> pParent = GetAccessibleParent();
+    return pParent.is() && pParent->getAccessibleRole() == AccessibleRole::COMBO_BOX;
 }
 
 bool VCLXAccessibleEdit::isEditable()

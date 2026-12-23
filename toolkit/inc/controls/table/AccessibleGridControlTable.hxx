@@ -45,18 +45,16 @@ private:
 public:
     // XAccessibleContext
 
-    /** @return  The XAccessible interface of the specified child. */
-    virtual css::uno::Reference< css::accessibility::XAccessible > SAL_CALL
-    getAccessibleChild( sal_Int64 nChildIndex ) override;
+    virtual rtl::Reference<comphelper::OAccessible>
+    GetAccessibleChild(sal_Int64 nChildIndex) override;
 
     /** @return  The index of this object among the parent's children. */
     virtual sal_Int64 SAL_CALL getAccessibleIndexInParent() override;
 
     // XAccessibleComponent
 
-    /** @return  The accessible child rendered under the given point. */
-    virtual css::uno::Reference< css::accessibility::XAccessible > SAL_CALL
-    getAccessibleAtPoint( const css::awt::Point& rPoint ) override;
+    virtual rtl::Reference<comphelper::OAccessible>
+    GetAccessibleAtPoint(const css::awt::Point& rPoint) override;
 
     /** Grabs the focus to (the current cell of) the data table. */
     virtual void SAL_CALL grabFocus() override;

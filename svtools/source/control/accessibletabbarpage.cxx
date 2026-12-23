@@ -25,8 +25,8 @@
 #include <com/sun/star/accessibility/AccessibleStateType.hpp>
 #include <com/sun/star/lang/IndexOutOfBoundsException.hpp>
 #include <comphelper/accessiblecontexthelper.hxx>
+#include <comphelper/accessiblerelationsethelper.hxx>
 #include <cppuhelper/supportsservice.hxx>
-#include <unotools/accessiblerelationsethelper.hxx>
 #include <vcl/svapp.hxx>
 #include <vcl/settings.hxx>
 #include <vcl/unohelp.hxx>
@@ -163,18 +163,14 @@ awt::Rectangle AccessibleTabBarPage::implGetBounds()
         aBounds = vcl::unohelper::ConvertToAWTRect(m_pTabBar->GetPageRect(m_nPageId));
 
         // get position of the AccessibleTabBarPageList relative to the AccessibleTabBar
-        Reference< XAccessible > xParent = getAccessibleParent();
-        if ( xParent.is() )
+        rtl::Reference<comphelper::OAccessible> pParent = GetAccessibleParent();
+        if (pParent.is())
         {
-            Reference< XAccessibleComponent > xParentComponent( xParent->getAccessibleContext(), UNO_QUERY );
-            if ( xParentComponent.is() )
-            {
-                awt::Point aParentLoc = xParentComponent->getLocation();
+            awt::Point aParentLoc = pParent->getLocation();
 
-                // calculate bounding rectangle relative to the AccessibleTabBarPageList
-                aBounds.X -= aParentLoc.X;
-                aBounds.Y -= aParentLoc.Y;
-            }
+            // calculate bounding rectangle relative to the AccessibleTabBarPageList
+            aBounds.X -= aParentLoc.X;
+            aBounds.Y -= aParentLoc.Y;
         }
     }
 
@@ -199,16 +195,14 @@ sal_Int64 AccessibleTabBarPage::getAccessibleChildCount()
     return 0;
 }
 
-
-Reference< XAccessible > AccessibleTabBarPage::getAccessibleChild( sal_Int64 )
+rtl::Reference<comphelper::OAccessible> AccessibleTabBarPage::GetAccessibleChild(sal_Int64)
 {
     OExternalLockGuard aGuard( this );
 
     throw IndexOutOfBoundsException();
 }
 
-
-Reference< XAccessible > AccessibleTabBarPage::getAccessibleParent(  )
+rtl::Reference<comphelper::OAccessible> AccessibleTabBarPage::GetAccessibleParent()
 {
     OExternalLockGuard aGuard( this );
 
@@ -249,13 +243,6 @@ OUString AccessibleTabBarPage::getAccessibleName(  )
     return m_sPageText;
 }
 
-Reference< XAccessibleRelationSet > AccessibleTabBarPage::getAccessibleRelationSet(  )
-{
-    OExternalLockGuard aGuard( this );
-
-    return new utl::AccessibleRelationSetHelper;
-}
-
 sal_Int64 AccessibleTabBarPage::getAccessibleStateSet(  )
 {
     OExternalLockGuard aGuard( this );
@@ -282,13 +269,10 @@ Locale AccessibleTabBarPage::getLocale(  )
     return Application::GetSettings().GetLanguageTag().getLocale();
 }
 
-
-// XAccessibleComponent
-
-
-Reference< XAccessible > AccessibleTabBarPage::getAccessibleAtPoint( const awt::Point& )
+rtl::Reference<comphelper::OAccessible>
+AccessibleTabBarPage::GetAccessibleAtPoint(const awt::Point&)
 {
-    return Reference< XAccessible >();
+    return {};
 }
 
 
@@ -296,41 +280,6 @@ void AccessibleTabBarPage::grabFocus(  )
 {
     // no focus
 }
-
-
-sal_Int32 AccessibleTabBarPage::getForeground(  )
-{
-    OExternalLockGuard aGuard( this );
-
-    sal_Int32 nColor = 0;
-    Reference< XAccessible > xParent = getAccessibleParent();
-    if ( xParent.is() )
-    {
-        Reference< XAccessibleComponent > xParentComp( xParent->getAccessibleContext(), UNO_QUERY );
-        if ( xParentComp.is() )
-            nColor = xParentComp->getForeground();
-    }
-
-    return nColor;
-}
-
-
-sal_Int32 AccessibleTabBarPage::getBackground(  )
-{
-    OExternalLockGuard aGuard( this );
-
-    sal_Int32 nColor = 0;
-    Reference< XAccessible > xParent = getAccessibleParent();
-    if ( xParent.is() )
-    {
-        Reference< XAccessibleComponent > xParentComp( xParent->getAccessibleContext(), UNO_QUERY );
-        if ( xParentComp.is() )
-            nColor = xParentComp->getBackground();
-    }
-
-    return nColor;
-}
-
 
 // XAccessibleExtendedComponent
 

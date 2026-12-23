@@ -25,6 +25,7 @@
 #include <comphelper/diagnose_ex.hxx>
 #include <svtools/valueset.hxx>
 #include "valueimp.hxx"
+#include <comphelper/accessiblerelationsethelper.hxx>
 #include <comphelper/servicehelper.hxx>
 #include <com/sun/star/accessibility/AccessibleEventId.hpp>
 #include <com/sun/star/accessibility/AccessibleRole.hpp>
@@ -81,14 +82,12 @@ sal_Int64 SAL_CALL ValueItemAcc::getAccessibleChildCount()
     return 0;
 }
 
-
-uno::Reference< accessibility::XAccessible > SAL_CALL ValueItemAcc::getAccessibleChild( sal_Int64 )
+rtl::Reference<comphelper::OAccessible> ValueItemAcc::GetAccessibleChild(sal_Int64)
 {
     throw lang::IndexOutOfBoundsException();
 }
 
-
-uno::Reference< accessibility::XAccessible > SAL_CALL ValueItemAcc::getAccessibleParent()
+rtl::Reference<comphelper::OAccessible> ValueItemAcc::GetAccessibleParent()
 {
     const SolarMutexGuard aSolarGuard;
 
@@ -163,13 +162,6 @@ OUString SAL_CALL ValueItemAcc::getAccessibleName()
     return OUString();
 }
 
-
-uno::Reference< accessibility::XAccessibleRelationSet > SAL_CALL ValueItemAcc::getAccessibleRelationSet()
-{
-    return uno::Reference< accessibility::XAccessibleRelationSet >();
-}
-
-
 sal_Int64 SAL_CALL ValueItemAcc::getAccessibleStateSet()
 {
     const SolarMutexGuard aSolarGuard;
@@ -215,7 +207,7 @@ lang::Locale SAL_CALL ValueItemAcc::getLocale()
     return aRet;
 }
 
-uno::Reference< accessibility::XAccessible > SAL_CALL ValueItemAcc::getAccessibleAtPoint( const awt::Point& )
+rtl::Reference<comphelper::OAccessible> ValueItemAcc::GetAccessibleAtPoint(const awt::Point&)
 {
     return {};
 }
@@ -321,8 +313,7 @@ sal_Int64 SAL_CALL ValueSetAcc::getAccessibleChildCount()
     return mpValueSet->ImplGetVisibleItemCount();
 }
 
-
-uno::Reference< accessibility::XAccessible > SAL_CALL ValueSetAcc::getAccessibleChild( sal_Int64 i )
+rtl::Reference<comphelper::OAccessible> ValueSetAcc::GetAccessibleChild(sal_Int64 i)
 {
     ThrowIfDisposed();
     const SolarMutexGuard aSolarGuard;
@@ -339,7 +330,7 @@ uno::Reference< accessibility::XAccessible > SAL_CALL ValueSetAcc::getAccessible
     return xRet;
 }
 
-uno::Reference< accessibility::XAccessible > SAL_CALL ValueSetAcc::getAccessibleParent()
+rtl::Reference<comphelper::OAccessible> ValueSetAcc::GetAccessibleParent()
 {
     ThrowIfDisposed();
     const SolarMutexGuard aSolarGuard;
@@ -418,7 +409,7 @@ OUString SAL_CALL ValueSetAcc::getAccessibleName()
     return aRet;
 }
 
-uno::Reference< accessibility::XAccessibleRelationSet > SAL_CALL ValueSetAcc::getAccessibleRelationSet()
+rtl::Reference<AccessibleRelationSetHelper> ValueSetAcc::GetAccessibleRelationSet()
 {
     ThrowIfDisposed();
     SolarMutexGuard g;
@@ -462,7 +453,7 @@ lang::Locale SAL_CALL ValueSetAcc::getLocale()
     return aRet;
 }
 
-uno::Reference< accessibility::XAccessible > SAL_CALL ValueSetAcc::getAccessibleAtPoint( const awt::Point& aPoint )
+rtl::Reference<comphelper::OAccessible> ValueSetAcc::GetAccessibleAtPoint(const awt::Point& aPoint)
 {
     ThrowIfDisposed();
     const SolarMutexGuard aSolarGuard;
@@ -487,16 +478,11 @@ awt::Rectangle ValueSetAcc::implGetBounds()
     tools::Rectangle aBounds(aOutPos, aOutSize);
 
     // subtract absolute parent pos to get relative pos in parent
-    uno::Reference<accessibility::XAccessible> xParent(getAccessibleParent());
-    if (xParent)
+    rtl::Reference<comphelper::OAccessible> pParent = GetAccessibleParent();
+    if (pParent)
     {
-        uno::Reference<accessibility::XAccessibleContext> xParentContext(xParent->getAccessibleContext());
-        uno::Reference<accessibility::XAccessibleComponent> xParentComponent(xParent->getAccessibleContext(), css::uno::UNO_QUERY);
-        if (xParentComponent.is())
-        {
-            awt::Point aParentPos = xParentComponent->getLocationOnScreen();
-            aBounds.Move(-aParentPos.X, - aParentPos.Y);
-        }
+        awt::Point aParentPos = pParent->getLocationOnScreen();
+        aBounds.Move(-aParentPos.X, -aParentPos.Y);
     }
 
     return vcl::unohelper::ConvertToAWTRect(aBounds);

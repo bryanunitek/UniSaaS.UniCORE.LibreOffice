@@ -49,8 +49,8 @@ AccessibleBrowseBoxTable::~AccessibleBrowseBoxTable()
 
 // XAccessibleContext ---------------------------------------------------------
 
-Reference< XAccessible > SAL_CALL
-AccessibleBrowseBoxTable::getAccessibleChild( sal_Int64 nChildIndex )
+rtl::Reference<comphelper::OAccessible>
+AccessibleBrowseBoxTable::GetAccessibleChild(sal_Int64 nChildIndex)
 {
     SolarMethodGuard aGuard(getMutex());
     ensureIsAlive();
@@ -69,20 +69,19 @@ sal_Int64 SAL_CALL AccessibleBrowseBoxTable::getAccessibleIndexInParent()
 
 // XAccessibleComponent -------------------------------------------------------
 
-Reference< XAccessible > SAL_CALL
-AccessibleBrowseBoxTable::getAccessibleAtPoint( const awt::Point& rPoint )
+rtl::Reference<comphelper::OAccessible>
+AccessibleBrowseBoxTable::GetAccessibleAtPoint(const awt::Point& rPoint)
 {
     SolarMethodGuard aGuard(getMutex());
     ensureIsAlive();
 
-    Reference< XAccessible > xChild;
     sal_Int32 nRow = 0;
     sal_uInt16 nColumnPos = 0;
     if (mpBrowseBox->ConvertPointToCellAddress(nRow, nColumnPos,
                                                vcl::unohelper::ConvertToVCLPoint(rPoint)))
-        xChild = mpBrowseBox->CreateAccessibleCell( nRow, nColumnPos );
+        return mpBrowseBox->CreateAccessibleCell(nRow, nColumnPos);
 
-    return xChild;
+    return {};
 }
 
 void SAL_CALL AccessibleBrowseBoxTable::grabFocus()
@@ -198,14 +197,13 @@ Reference< XAccessibleTable > AccessibleBrowseBoxTable::implGetHeaderBar(
     assert(nChildIndex == vcl::BBINDEX_ROWHEADERBAR || nChildIndex == vcl::BBINDEX_COLUMNHEADERBAR);
 
     Reference< XAccessible > xRet;
-    Reference< XAccessibleContext > xContext( mxParent, uno::UNO_QUERY );
-    if( xContext.is() )
+    if (mpParent.is())
     {
         if (nChildIndex == vcl::BBINDEX_COLUMNHEADERBAR || mpBrowseBox->HasRowHeader())
         {
             try
             {
-                xRet = xContext->getAccessibleChild( nChildIndex );
+                xRet = mpParent->getAccessibleChild(nChildIndex);
             }
             catch (const lang::IndexOutOfBoundsException&)
             {

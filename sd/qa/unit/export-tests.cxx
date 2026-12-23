@@ -201,6 +201,13 @@ CPPUNIT_TEST_FIXTURE(SdExportTest, testTransparentBackground)
     createSdImpressDoc("odp/transparent_background.odp");
     saveAndReload(TestFilter::ODP);
 
+    // The first text span has a transparent character background and the second one has yellow
+    xmlDocUniquePtr pXmlDoc = parseExport(u"content.xml"_ustr);
+    assertXPath(pXmlDoc, "//style:style[@style:family='text']/"
+                         "style:text-properties[@fo:background-color='transparent']");
+    assertXPath(pXmlDoc, "//style:style[@style:family='text']/"
+                         "style:text-properties[@fo:background-color='#ffff00']");
+
     const SdrPage* pPage = GetPage(1);
 
     const SdrTextObj* pObj1 = DynCastSdrTextObj(pPage->GetObj(0));
@@ -299,7 +306,7 @@ CPPUNIT_TEST_FIXTURE(SdExportTest, testDecorative)
             {
                 for (auto j = xShapes->getCount(); j != 0; --j)
                 {
-                    uno::Reference<beans::XPropertySet> xInnerShape(xShapes->getByIndex(i - 1),
+                    uno::Reference<beans::XPropertySet> xInnerShape(xShapes->getByIndex(j - 1),
                                                                     uno::UNO_QUERY);
                     uno::Reference<container::XNamed> xInnerNamed(xInnerShape, uno::UNO_QUERY);
                     OString const innerName(
@@ -356,6 +363,12 @@ CPPUNIT_TEST_FIXTURE(SdExportTest, testTdf142716)
 CPPUNIT_TEST_FIXTURE(SdExportTest, testMediaEmbedding)
 {
     createSdImpressDoc("media_embedding.odp");
+    saveAndReload(TestFilter::ODP);
+
+    // The sound keeps the media type guessed from its file name
+    xmlDocUniquePtr pXmlDoc = parseExport(u"content.xml"_ustr);
+    assertXPath(pXmlDoc, "//draw:plugin[@xlink:href='Media/button-1.wav']", "mime-type",
+                u"audio/x-wav");
 
     const SdrPage* pPage = GetPage(1);
 
@@ -1675,6 +1688,18 @@ CPPUNIT_TEST_FIXTURE(SdExportTest, testTextRotation_ODFVER_013)
     CPPUNIT_ASSERT(it != aCustomShapeGeometry.end());
 
     CPPUNIT_ASSERT_EQUAL(double(-90), aCustomShapeGeometry[u"TextRotateAngle"_ustr].get<double>());
+}
+
+CPPUNIT_TEST_FIXTURE(SdExportTest, testAnimationFractionalTimesPPT)
+{
+    createSdImpressDoc("odp/animation-fractional-times.fodp");
+    saveAndReload(TestFilter::PPT);
+    save(TestFilter::ODP);
+    xmlDocUniquePtr pXmlDoc = parseExport(u"content.xml"_ustr);
+    // Without the fix in place, this was 1s
+    assertXPath(pXmlDoc, "//anim:animate", "dur", u"1.001s");
+    // Without the fix in place, this was 1.002s
+    assertXPath(pXmlDoc, "//anim:par[anim:animate]", "begin", u"1.003s");
 }
 
 CPPUNIT_TEST_FIXTURE(SdExportTest, testTdf115394PPT)

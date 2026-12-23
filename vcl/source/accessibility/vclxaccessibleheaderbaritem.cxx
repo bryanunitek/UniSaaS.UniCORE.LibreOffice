@@ -24,9 +24,8 @@
 #include <com/sun/star/accessibility/AccessibleStateType.hpp>
 #include <com/sun/star/lang/IndexOutOfBoundsException.hpp>
 #include <comphelper/accessiblecontexthelper.hxx>
-#include <cppuhelper/supportsservice.hxx>
 
-#include <unotools/accessiblerelationsethelper.hxx>
+#include <comphelper/accessiblerelationsethelper.hxx>
 #include <vcl/svapp.hxx>
 #include <vcl/settings.hxx>
 #include <vcl/unohelp.hxx>
@@ -89,29 +88,24 @@ sal_Int64 VCLXAccessibleHeaderBarItem::getAccessibleChildCount()
     return 0;
 }
 
-
-Reference< XAccessible > VCLXAccessibleHeaderBarItem::getAccessibleChild( sal_Int64 i )
+rtl::Reference<comphelper::OAccessible> VCLXAccessibleHeaderBarItem::GetAccessibleChild(sal_Int64 i)
 {
     OExternalLockGuard aGuard( this );
 
     if ( i < 0 || i >= getAccessibleChildCount() )
         throw IndexOutOfBoundsException();
 
-    return Reference< XAccessible >();
+    return {};
 }
 
-
-Reference< XAccessible > VCLXAccessibleHeaderBarItem::getAccessibleParent()
+rtl::Reference<comphelper::OAccessible> VCLXAccessibleHeaderBarItem::GetAccessibleParent()
 {
     OExternalLockGuard aGuard( this );
 
-    Reference< XAccessible > xParent;
     if ( m_pHeadBar )
-    {
-        xParent = m_pHeadBar->GetAccessible();
-    }
+        return m_pHeadBar->GetAccessible();
 
-    return xParent;
+    return {};
 }
 
 
@@ -144,15 +138,6 @@ OUString VCLXAccessibleHeaderBarItem::getAccessibleName()
     return sName;
 }
 
-
-Reference< XAccessibleRelationSet > VCLXAccessibleHeaderBarItem::getAccessibleRelationSet(  )
-{
-    OExternalLockGuard aGuard( this );
-
-    return new utl::AccessibleRelationSetHelper;
-}
-
-
 sal_Int64 VCLXAccessibleHeaderBarItem::getAccessibleStateSet(  )
 {
     OExternalLockGuard aGuard( this );
@@ -175,27 +160,11 @@ css::lang::Locale VCLXAccessibleHeaderBarItem::getLocale()
     return Application::GetSettings().GetLanguageTag().getLocale();
 }
 
-
-// XAccessibleComponent
-
-
-Reference< XAccessible > VCLXAccessibleHeaderBarItem::getAccessibleAtPoint( const awt::Point& )
+rtl::Reference<comphelper::OAccessible>
+VCLXAccessibleHeaderBarItem::GetAccessibleAtPoint(const awt::Point&)
 {
-    return Reference< XAccessible >();
+    return {};
 }
-
-
-sal_Int32 VCLXAccessibleHeaderBarItem::getForeground()
-{
-    return 0;
-}
-
-
-sal_Int32 VCLXAccessibleHeaderBarItem::getBackground()
-{
-    return 0;
-}
-
 
 // XAccessibleExtendedComponent
 

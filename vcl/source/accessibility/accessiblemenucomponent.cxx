@@ -23,7 +23,7 @@
 #include <com/sun/star/accessibility/AccessibleStateType.hpp>
 #include <com/sun/star/lang/IndexOutOfBoundsException.hpp>
 #include <comphelper/accessiblecontexthelper.hxx>
-#include <unotools/accessiblerelationsethelper.hxx>
+#include <comphelper/accessiblerelationsethelper.hxx>
 #include <vcl/svapp.hxx>
 #include <vcl/window.hxx>
 #include <vcl/menu.hxx>
@@ -95,18 +95,14 @@ awt::Rectangle OAccessibleMenuComponent::implGetBounds()
             aBounds = vcl::unohelper::ConvertToAWTRect(aRect);
 
             // get position of the accessible parent in screen coordinates
-            Reference< XAccessible > xParent = getAccessibleParent();
-            if ( xParent.is() )
+            rtl::Reference<comphelper::OAccessible> pParent = GetAccessibleParent();
+            if (pParent.is())
             {
-                Reference< XAccessibleComponent > xParentComponent( xParent->getAccessibleContext(), UNO_QUERY );
-                if ( xParentComponent.is() )
-                {
-                    awt::Point aParentScreenLoc = xParentComponent->getLocationOnScreen();
+                awt::Point aParentScreenLoc = pParent->getLocationOnScreen();
 
-                    // calculate position of the window relative to the accessible parent
-                    aBounds.X -= aParentScreenLoc.X;
-                    aBounds.Y -= aParentScreenLoc.Y;
-                }
+                // calculate position of the window relative to the accessible parent
+                aBounds.X -= aParentScreenLoc.X;
+                aBounds.Y -= aParentScreenLoc.Y;
             }
         }
     }
@@ -125,8 +121,7 @@ sal_Int64 OAccessibleMenuComponent::getAccessibleChildCount()
     return GetChildCount();
 }
 
-
-Reference< XAccessible > OAccessibleMenuComponent::getAccessibleChild( sal_Int64 i )
+rtl::Reference<comphelper::OAccessible> OAccessibleMenuComponent::GetAccessibleChild(sal_Int64 i)
 {
     OExternalLockGuard aGuard( this );
 
@@ -136,21 +131,18 @@ Reference< XAccessible > OAccessibleMenuComponent::getAccessibleChild( sal_Int64
     return GetChild( i );
 }
 
-
-Reference< XAccessible > OAccessibleMenuComponent::getAccessibleParent(  )
+rtl::Reference<comphelper::OAccessible> OAccessibleMenuComponent::GetAccessibleParent()
 {
     OExternalLockGuard aGuard( this );
-
-    Reference< XAccessible > xParent;
 
     if ( m_pMenu )
     {
         vcl::Window* pWindow = m_pMenu->GetWindow();
         if ( pWindow )
-            xParent = pWindow->GetAccessibleParent();
+            return pWindow->GetAccessibleParent();
     }
 
-    return xParent;
+    return {};
 }
 
 
@@ -185,15 +177,6 @@ OUString OAccessibleMenuComponent::getAccessibleName(  )
     return OUString();
 }
 
-
-Reference< XAccessibleRelationSet > OAccessibleMenuComponent::getAccessibleRelationSet(  )
-{
-    OExternalLockGuard aGuard( this );
-
-    return new utl::AccessibleRelationSetHelper;
-}
-
-
 Locale OAccessibleMenuComponent::getLocale(  )
 {
     OExternalLockGuard aGuard( this );
@@ -201,11 +184,8 @@ Locale OAccessibleMenuComponent::getLocale(  )
     return Application::GetSettings().GetLanguageTag().getLocale();
 }
 
-
-// XAccessibleComponent
-
-
-Reference< XAccessible > OAccessibleMenuComponent::getAccessibleAtPoint( const awt::Point& rPoint )
+rtl::Reference<comphelper::OAccessible>
+OAccessibleMenuComponent::GetAccessibleAtPoint(const awt::Point& rPoint)
 {
     OExternalLockGuard aGuard( this );
 

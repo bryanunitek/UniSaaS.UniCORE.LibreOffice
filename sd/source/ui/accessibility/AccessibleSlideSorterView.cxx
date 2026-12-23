@@ -164,8 +164,8 @@ sal_Int64 SAL_CALL AccessibleSlideSorterView::getAccessibleChildCount()
     return mpImpl->GetVisibleChildCount();
 }
 
-Reference<XAccessible > SAL_CALL
-    AccessibleSlideSorterView::getAccessibleChild (sal_Int64 nIndex)
+rtl::Reference<comphelper::OAccessible>
+AccessibleSlideSorterView::GetAccessibleChild(sal_Int64 nIndex)
 {
     ThrowIfDisposed();
     ::osl::MutexGuard aGuard (m_aMutex);
@@ -176,7 +176,7 @@ Reference<XAccessible > SAL_CALL
     return  mpImpl->GetVisibleChild(nIndex);
 }
 
-Reference<XAccessible > SAL_CALL AccessibleSlideSorterView::getAccessibleParent()
+rtl::Reference<comphelper::OAccessible> AccessibleSlideSorterView::GetAccessibleParent()
 {
     ThrowIfDisposed();
     const SolarMutexGuard aSolarGuard;
@@ -232,12 +232,6 @@ OUString SAL_CALL AccessibleSlideSorterView::getAccessibleName()
     return SdResId(SID_SD_A11Y_I_SLIDEVIEW_N);
 }
 
-Reference<XAccessibleRelationSet> SAL_CALL
-    AccessibleSlideSorterView::getAccessibleRelationSet()
-{
-    return Reference<XAccessibleRelationSet>();
-}
-
 sal_Int64 SAL_CALL AccessibleSlideSorterView::getAccessibleStateSet()
 {
     ThrowIfDisposed();
@@ -278,8 +272,8 @@ lang::Locale SAL_CALL AccessibleSlideSorterView::getLocale()
 
 //===== XAccessibleComponent ==================================================
 
-Reference<XAccessible> SAL_CALL
-    AccessibleSlideSorterView::getAccessibleAtPoint (const awt::Point& aPoint)
+rtl::Reference<comphelper::OAccessible>
+AccessibleSlideSorterView::GetAccessibleAtPoint(const awt::Point& aPoint)
 {
     ThrowIfDisposed();
     rtl::Reference<AccessibleSlideSorterObject> pAccessible;

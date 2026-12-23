@@ -28,11 +28,11 @@
 #include <gridwin.hxx>
 
 #include <o3tl/safeint.hxx>
-#include <unotools/accessiblerelationsethelper.hxx>
 #include <com/sun/star/accessibility/AccessibleStateType.hpp>
 #include <com/sun/star/accessibility/AccessibleEventId.hpp>
 #include <com/sun/star/accessibility/AccessibleTableModelChangeType.hpp>
 #include <com/sun/star/lang/IndexOutOfBoundsException.hpp>
+#include <comphelper/accessiblerelationsethelper.hxx>
 #include <comphelper/accessibletexthelper.hxx>
 #include <sal/log.hxx>
 #include <tools/gen.hxx>
@@ -989,11 +989,9 @@ sal_Bool SAL_CALL ScAccessibleSpreadsheet::isAccessibleSelected( sal_Int32 nRow,
     return bResult;
 }
 
-    //=====  XAccessibleComponent  ============================================
-
-uno::Reference< XAccessible > SAL_CALL ScAccessibleSpreadsheet::getAccessibleAtPoint(const awt::Point& rPoint)
+rtl::Reference<comphelper::OAccessible>
+ScAccessibleSpreadsheet::GetAccessibleAtPoint(const awt::Point& rPoint)
 {
-    uno::Reference< XAccessible > xAccessible;
     if (containsPoint(rPoint))
     {
         SolarMutexGuard aGuard;
@@ -1004,7 +1002,11 @@ uno::Reference< XAccessible > SAL_CALL ScAccessibleSpreadsheet::getAccessibleAtP
             SCROW nY;
             mpViewShell->GetViewData().GetPosFromPixel( rPoint.X, rPoint.Y, meSplitPos, nX, nY);
             try {
-                xAccessible = getAccessibleCellAt(nY, nX);
+                css::uno::Reference<XAccessible> xCell = getAccessibleCellAt(nY, nX);
+                assert((!xCell.is() || dynamic_cast<comphelper::OAccessible*>(xCell.get()))
+                       && "Cell is not an OAccessible");
+                return rtl::Reference<comphelper::OAccessible>(
+                    static_cast<comphelper::OAccessible*>(xCell.get()));
             }
             catch(const css::lang::IndexOutOfBoundsException &)
             {
@@ -1012,17 +1014,14 @@ uno::Reference< XAccessible > SAL_CALL ScAccessibleSpreadsheet::getAccessibleAtP
             }
         }
     }
-    return xAccessible;
+    return {};
 }
 
 void SAL_CALL ScAccessibleSpreadsheet::grabFocus(  )
 {
-    if (getAccessibleParent().is())
-    {
-        uno::Reference<XAccessibleComponent> xAccessibleComponent(getAccessibleParent()->getAccessibleContext(), uno::UNO_QUERY);
-        if (xAccessibleComponent.is())
-            xAccessibleComponent->grabFocus();
-    }
+    rtl::Reference<comphelper::OAccessible> pParent = GetAccessibleParent();
+    if (pParent.is())
+        pParent->grabFocus();
 }
 
 sal_Int32 SAL_CALL ScAccessibleSpreadsheet::getForeground(  )
@@ -1039,14 +1038,14 @@ sal_Int32 SAL_CALL ScAccessibleSpreadsheet::getBackground(  )
 
     //=====  XAccessibleContext  ==============================================
 
-uno::Reference<XAccessibleRelationSet> SAL_CALL ScAccessibleSpreadsheet::getAccessibleRelationSet()
+rtl::Reference<AccessibleRelationSetHelper> ScAccessibleSpreadsheet::GetAccessibleRelationSet()
 {
-    rtl::Reference<utl::AccessibleRelationSetHelper> pRelationSet;
+    rtl::Reference<AccessibleRelationSetHelper> pRelationSet;
     if(mpAccDoc)
         pRelationSet = mpAccDoc->GetRelationSet(nullptr);
     if (pRelationSet)
         return pRelationSet;
-    return new utl::AccessibleRelationSetHelper();
+    return new AccessibleRelationSetHelper();
 }
 
 sal_Int64 SAL_CALL ScAccessibleSpreadsheet::getAccessibleStateSet()
