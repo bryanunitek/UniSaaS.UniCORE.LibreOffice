@@ -30,7 +30,9 @@
 #include <com/sun/star/drawing/EnhancedCustomShapeTextFrame.hpp>
 #include <com/sun/star/drawing/XEnhancedCustomShapeDefaulter.hpp>
 #include <com/sun/star/drawing/XShape.hpp>
+#include <comphelper/propertyvalue.hxx>
 #include <comphelper/sequence.hxx>
+#include <comphelper/sequenceashashmap.hxx>
 #include <o3tl/string_view.hxx>
 #include <sal/log.hxx>
 #include <svx/EnhancedCustomShapeFormulas.hxx>
@@ -107,6 +109,7 @@ sal_Int32 CustomShapeGuideContainer::SetCustomShapeGuideValue( const CustomShape
 
 CustomShapeProperties::CustomShapeProperties()
 : mnShapePresetType ( -1 )
+, mnHiddenPresetType ( -1 )
 , mbShapeTypeOverride(false)
 , mbMirroredX   ( false )
 , mbMirroredY   ( false )
@@ -131,100 +134,42 @@ bool CustomShapeProperties::representsDefaultShape() const
 
 CustomShapeProperties::PresetDataMap CustomShapeProperties::maPresetDataMap;
 
-bool CustomShapeProperties::isAngleAdjustment( sal_Int32 nPresetType, sal_Int32 nIndex )
+CustomShapeProperties::AdjustmentKind
+CustomShapeProperties::getAdjustmentKind( sal_Int32 nPresetType, sal_Int32 nIndex )
 {
-    if (maPresetDataMap.empty())
-        initializePresetDataMap();
-    const auto aPreset = maPresetDataMap.find( nPresetType );
-    if (aPreset == maPresetDataMap.end() || !aPreset->second.hasProperty( PROP_Equations ))
-        return false;
-    Sequence< OUString > aEquations;
-    aPreset->second.getProperty( PROP_Equations ) >>= aEquations;
-    const sal_Int32 nCount( aEquations.getLength() );
-
-    // The preset writes the clamp of an angle as "if(0-$3 ,0,if(21599999-$3 ,$3 ,21599999))":
-    // that is the start and the end of a pie, an arc, a chord and a circular arrow.
-    const OUString aAdjustment( "$" + OUString::number( nIndex - 1 ) );
-    const OUString aClamp( "21599999-" + aAdjustment + " " );
-    std::vector< bool > aClamped( nCount, false );
-    for (sal_Int32 n = 0; n < nCount; ++n)
+    // the adjustments the presets give a polar handle, with the range of the handle: a start or
+    // an end angle goes round the whole turn, 0 to 21599999, an arrow's head angle and
+    // mathNotEqual's slant have ranges of their own
+    struct AngleAdjustment
     {
-        if (aEquations[n].indexOf( aClamp ) >= 0)
-            return true;
-        if (aEquations[n].indexOf( u"21599999-$" ) >= 0)
-            aClamped[n] = true;
-    }
-
-    // The angle of a circular arrow's head is clamped to what is left of the turn and then
-    // added to the end angle, "?3 +?48 -0", within a few guides of reading the adjustment. A
-    // guide that reads the adjustment is followed through the guides that read it, four steps
-    // at most, and a sum or a difference on that way that holds one of the clamped angles makes
-    // the adjustment an angle. A thickness never enters such a sum, it is multiplied into a
-    // radius, so the arrow's other adjustments stay parts of one.
-    const auto aReferences = []( std::u16string_view rEquation ) {
-        std::vector< sal_Int32 > aOut;
-        size_t nAt( rEquation.find( u'?' ) );
-        while (nAt != std::u16string_view::npos)
-        {
-            size_t nEnd( nAt + 1 );
-            while (nEnd < rEquation.size() && rEquation[nEnd] >= '0' && rEquation[nEnd] <= '9')
-                ++nEnd;
-            if (nEnd > nAt + 1)
-                aOut.push_back( o3tl::toInt32( rEquation.substr( nAt + 1, nEnd - nAt - 1 ) ) );
-            nAt = rEquation.find( u'?', nEnd );
-        }
-        return aOut;
+        sal_Int32 nPresetType;
+        sal_Int32 nIndex;
+        AdjustmentKind eKind;
     };
-    const auto aIsSum = []( const OUString& rEquation ) {
-        // "?3 +?48 -0", "?52 +0-?5 " or "?3 +?48 -?5 ": a guide, a plus, a term, a minus, a term
-        const sal_Int32 nPlus( rEquation.indexOf( " +" ) );
-        const sal_Int32 nMinus( rEquation.indexOf( '-' ) );
-        return rEquation.startsWith( "?" ) && nPlus > 0 && nMinus > nPlus
-               && rEquation.indexOf( '*' ) < 0 && rEquation.indexOf( '/' ) < 0
-               && rEquation.indexOf( '(' ) < 0;
+    static const AngleAdjustment aAngles[] = {
+        { XML_arc, 1, AdjustmentKind::TurnAngle },
+        { XML_arc, 2, AdjustmentKind::TurnAngle },
+        { XML_blockArc, 1, AdjustmentKind::TurnAngle },
+        { XML_blockArc, 2, AdjustmentKind::TurnAngle },
+        { XML_chord, 1, AdjustmentKind::TurnAngle },
+        { XML_chord, 2, AdjustmentKind::TurnAngle },
+        { XML_pie, 1, AdjustmentKind::TurnAngle },
+        { XML_pie, 2, AdjustmentKind::TurnAngle },
+        { XML_circularArrow, 2, AdjustmentKind::Angle },
+        { XML_circularArrow, 3, AdjustmentKind::TurnAngle },
+        { XML_circularArrow, 4, AdjustmentKind::TurnAngle },
+        { XML_leftCircularArrow, 2, AdjustmentKind::Angle },
+        { XML_leftCircularArrow, 3, AdjustmentKind::TurnAngle },
+        { XML_leftCircularArrow, 4, AdjustmentKind::TurnAngle },
+        { XML_leftRightCircularArrow, 2, AdjustmentKind::Angle },
+        { XML_leftRightCircularArrow, 3, AdjustmentKind::TurnAngle },
+        { XML_leftRightCircularArrow, 4, AdjustmentKind::TurnAngle },
+        { XML_mathNotEqual, 2, AdjustmentKind::Angle },
     };
-    std::vector< bool > aSeen( nCount, false );
-    std::vector< sal_Int32 > aFrontier;
-    for (sal_Int32 n = 0; n < nCount; ++n)
-    {
-        const sal_Int32 nAt( aEquations[n].indexOf( aAdjustment ) );
-        if (nAt < 0)
-            continue;
-        // "$1" and not the start of "$12"
-        const sal_Int32 nAfter( nAt + aAdjustment.getLength() );
-        if (nAfter < aEquations[n].getLength() && aEquations[n][nAfter] >= '0'
-            && aEquations[n][nAfter] <= '9')
-            continue;
-        aSeen[n] = true;
-        aFrontier.push_back( n );
-    }
-    for (int nStep = 0; nStep < 4 && !aFrontier.empty(); ++nStep)
-    {
-        std::vector< sal_Int32 > aNext;
-        for (sal_Int32 n = 0; n < nCount; ++n)
-        {
-            if (aSeen[n])
-                continue;
-            const std::vector< sal_Int32 > aRefs( aReferences( aEquations[n] ) );
-            bool bReads( false );
-            bool bAngle( false );
-            for (sal_Int32 nRef : aRefs)
-            {
-                if (std::find( aFrontier.begin(), aFrontier.end(), nRef ) != aFrontier.end())
-                    bReads = true;
-                if (nRef >= 0 && nRef < nCount && aClamped[nRef])
-                    bAngle = true;
-            }
-            if (!bReads)
-                continue;
-            if (bAngle && aIsSum( aEquations[n] ))
-                return true;
-            aSeen[n] = true;
-            aNext.push_back( n );
-        }
-        aFrontier = std::move( aNext );
-    }
-    return false;
+    for (const AngleAdjustment& rAngle : aAngles)
+        if (rAngle.nPresetType == nPresetType && rAngle.nIndex == nIndex)
+            return rAngle.eKind;
+    return AdjustmentKind::Part;
 }
 
 bool CustomShapeProperties::mergeAdjustments( Sequence< PropertyValue >& rGeometry ) const
@@ -275,7 +220,8 @@ Sequence< PropertyValue > CustomShapeProperties::presetGeometry() const
 {
     if (maPresetDataMap.empty())
         initializePresetDataMap();
-    const auto aPreset = maPresetDataMap.find(mnShapePresetType);
+    const auto aPreset
+        = maPresetDataMap.find(mnShapePresetType >= 0 ? mnShapePresetType : mnHiddenPresetType);
     if (aPreset == maPresetDataMap.end())
         return {};
     PropertyMap aPropertyMap(aPreset->second);
@@ -288,7 +234,11 @@ Sequence< PropertyValue > CustomShapeProperties::presetGeometry() const
 
 std::optional<awt::Rectangle> CustomShapeProperties::getPresetTextArea(const awt::Size& rSize) const
 {
-    if (mnShapePresetType < 0 || rSize.Width <= 0 || rSize.Height <= 0)
+    // a hidden shape keeps the text area of its preset only where it states adjustments, the
+    // drawings show it so: Opposing_Ideas' hidden arrows have their stem, the pyramids' hidden
+    // accent trapezoids, which state none, the whole box
+    if ((mnShapePresetType < 0 && (mnHiddenPresetType < 0 || maAdjustmentGuideList.empty()))
+        || rSize.Width <= 0 || rSize.Height <= 0)
         return std::nullopt;
     const Sequence<PropertyValue> aGeometry(presetGeometry());
     if (!aGeometry.hasElements())
@@ -301,6 +251,34 @@ std::optional<awt::Rectangle> CustomShapeProperties::getPresetTextArea(const awt
 void CustomShapeProperties::pushToPropSet(
     const Reference < XPropertySet >& xPropSet, const awt::Size &aSize )
 {
+    // a hidden shape draws nothing, and its text stands where the preset it is stated with has its
+    // text area, the stem of a hidden arrow: we keep the preset's formulas and text frames, so
+    // that area follows the shape's final size, and drop what it draws
+    if (mnShapePresetType < 0 && mnHiddenPresetType >= 0 && maPath2DList.empty()
+        && !maAdjustmentGuideList.empty())
+    {
+        comphelper::SequenceAsHashMap aGeometry(presetGeometry());
+        if (!aGeometry.empty())
+        {
+            aGeometry[u"Type"_ustr] <<= u"ooxml-non-primitive"_ustr;
+            aGeometry.erase(u"Handles"_ustr);
+            comphelper::SequenceAsHashMap aPath(aGeometry[u"Path"_ustr]);
+            Sequence<PropertyValue> aFramesOnly;
+            if (aPath.contains(u"TextFrames"_ustr))
+                aFramesOnly = { comphelper::makePropertyValue(u"TextFrames"_ustr,
+                                                              aPath[u"TextFrames"_ustr]) };
+            aGeometry[u"Path"_ustr] <<= aFramesOnly;
+            if (mnTextPreRotateAngle)
+                aGeometry[u"TextPreRotateAngle"_ustr] <<= mnTextPreRotateAngle;
+            if (mnTextCameraZRotateAngle)
+                aGeometry[u"TextCameraZRotateAngle"_ustr] <<= mnTextCameraZRotateAngle;
+            if (moTextAreaRotateAngle.has_value())
+                aGeometry[u"TextRotateAngle"_ustr] <<= moTextAreaRotateAngle.value();
+            PropertySet(xPropSet).setProperty(PROP_CustomShapeGeometry,
+                                              aGeometry.getAsConstPropertyValueList());
+            return;
+        }
+    }
     if ( mnShapePresetType >= 0 )
     {
         SAL_INFO("oox.drawingml", "preset: " << mnShapePresetType);

@@ -30,6 +30,8 @@
 #include <tools/duration.hxx>
 
 #include <interpre.hxx>
+#include <GroupByFunction.hxx>
+#include <PivotByFunction.hxx>
 #include <global.hxx>
 #include <formulacell.hxx>
 #include <document.hxx>
@@ -502,6 +504,8 @@ ScMatrixRef ScInterpreter::GetMatrix()
                 ScRefCellValue aCell(mrDoc, aAdr);
                 if (aCell.hasEmptyValue())
                     pMat->PutEmpty(0, 0);
+                else if (aCell.hasError())
+                    pMat->PutError(aCell.getFormula()->GetErrCode(), 0, 0);
                 else if (aCell.hasNumeric())
                     pMat->PutDouble(GetCellValue(aAdr, aCell), 0);
                 else
@@ -1818,6 +1822,16 @@ void ScInterpreter::ScScan()
     }
 
     PushMatrix(xResMat);
+}
+
+void ScInterpreter::ScGroupBy()
+{
+    sc::GroupByFunction(*this).Execute();
+}
+
+void ScInterpreter::ScPivotBy()
+{
+    sc::PivotByFunction(*this).Execute();
 }
 
 // for DATE, TIME, DATETIME, DURATION

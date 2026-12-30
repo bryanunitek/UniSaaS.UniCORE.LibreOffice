@@ -5153,6 +5153,26 @@ sal_Int32 lcl_Compare2MatrixCells( SCSIZE i, const VectorMatrixAccessor& rMat, S
     return ScGlobal::GetCollator().compareString(rMat.GetString(i), rMat.GetString(j)); // case-insensitive
 }
 
+/** returns the first index of the run of matching items that ends at nIndex. The data is
+    sorted, so the items that match the item at nIndex come right before it as one run, and
+    none of them is before nFrom. */
+template <typename Matches>
+SCSIZE getFirstOfRun(SCSIZE nFrom, SCSIZE nIndex, const Matches& rMatches)
+{
+    // The items in [nHigh, nIndex] match and the items in [nFrom, nLow) do not.
+    SCSIZE nLow = nFrom;
+    SCSIZE nHigh = nIndex;
+    while (nLow < nHigh)
+    {
+        SCSIZE nMid = nLow + (nHigh - nLow) / 2;
+        if (rMatches(nMid))
+            nHigh = nMid;
+        else
+            nLow = nMid + 1;
+    }
+    return nHigh;
+}
+
 /** returns the last item with the identical value as the original item
     value. */
 void lcl_GetLastMatch( SCSIZE& rIndex, const VectorMatrixAccessor& rMat,
@@ -8655,7 +8675,11 @@ void ScInterpreter::ScFilter()
 
     SCSIZE nResPos = 0;
     ScMatrixRef pResMat = nullptr;
-    if (nQueryCol2 == nCondResultColEnd && nCondResultColEnd > 0)
+    // tdf#175035: check the single-cell case (the condition result must be single-cell too)
+    const bool bSingleCell = nQueryCol2 == 0 && nQueryRow2 == 0
+                             && nCondResultColEnd == 0 && nCondResultRowEnd == 0;
+    if ((nQueryCol2 == nCondResultColEnd && nCondResultColEnd > 0)
+        || bSingleCell)
     {
         pResMat = GetNewMat(nMatch, nQueryRow2 + 1 , /*bEmpty*/true);
         for (SCROW iR = nQueryRow1; iR <= nQueryRow2; iR++)
@@ -9115,19 +9139,23 @@ void ScInterpreter::ScSortBy()
     }
 }
 
-static void lcl_FillCell(const ScMatrixRef& pMatSource, const ScMatrixRef& pMatDest, SCSIZE nsC, SCSIZE nsR, SCSIZE ndC, SCSIZE ndR)
+void ScInterpreter::FillMatrixCell(const ScMatrixRef& pSource, const ScMatrixRef& pDestination,
+                                   SCSIZE nSourceColumn, SCSIZE nSourceRow,
+                                   SCSIZE nDestinationColumn, SCSIZE nDestinationRow)
 {
-    if (pMatSource->IsEmptyCell(nsC, nsR))
+    if (pSource->IsEmptyCell(nSourceColumn, nSourceRow))
     {
-        pMatDest->PutEmpty(ndC, ndR);
+        pDestination->PutEmpty(nDestinationColumn, nDestinationRow);
     }
-    else if (!pMatSource->IsStringOrEmpty(nsC, nsR))
+    else if (!pSource->IsStringOrEmpty(nSourceColumn, nSourceRow))
     {
-        pMatDest->PutDouble(pMatSource->GetDouble(nsC, nsR), ndC, ndR);
+        pDestination->PutDouble(pSource->GetDouble(nSourceColumn, nSourceRow),
+                                nDestinationColumn, nDestinationRow);
     }
     else
     {
-        pMatDest->PutString(pMatSource->GetString(nsC, nsR), ndC, ndR);
+        pDestination->PutString(pSource->GetString(nSourceColumn, nSourceRow),
+                                nDestinationColumn, nDestinationRow);
     }
 }
 
@@ -9202,7 +9230,7 @@ void ScInterpreter::ScTakeOrDrop(bool bTake)
     SCSIZE nMaxCol = nsC;
     if (nArgCols.has_value())
     {
-        if (o3tl::make_unsigned(std::abs(nArgCols.value())) < nsC)
+        if (o3tl::make_unsigned(std::abs(nArgCols.value())) <= nsC)
         {
             if (bTake)
             {
@@ -9230,7 +9258,7 @@ void ScInterpreter::ScTakeOrDrop(bool bTake)
     SCSIZE nMaxRow = nsR;
     if (nArgRows.has_value())
     {
-        if (o3tl::make_unsigned(std::abs(nArgRows.value())) < nsR)
+        if (o3tl::make_unsigned(std::abs(nArgRows.value())) <= nsR)
         {
             if (bTake)
             {
@@ -9283,7 +9311,7 @@ void ScInterpreter::ScTakeOrDrop(bool bTake)
     {
         for (SCSIZE row = 0; row < nRows; ++row)
         {
-            lcl_FillCell(pMatSource, pResMat, aResPos[iPos].first, aResPos[iPos].second, col, row);
+            FillMatrixCell(pMatSource, pResMat, aResPos[iPos].first, aResPos[iPos].second, col, row);
             ++iPos;
         }
     }
@@ -9404,9 +9432,9 @@ void ScInterpreter::ScChooseColsOrRows(bool bCols)
         for(SCSIZE row = 0; row < nRows; ++row)
         {
             if (bCols)
-                lcl_FillCell(pMatSource, pResMat, aParamsVector[col] - 1, row, col, row);
+                FillMatrixCell(pMatSource, pResMat, aParamsVector[col] - 1, row, col, row);
             else
-                lcl_FillCell(pMatSource, pResMat, col, aParamsVector[row] - 1, col, row);
+                FillMatrixCell(pMatSource, pResMat, col, aParamsVector[row] - 1, col, row);
         }
     }
 
@@ -9520,7 +9548,7 @@ void ScInterpreter::ScExpand()
         for (SCSIZE row = 0; row < nRows; ++row)
         {
             if (col < nsC && row < nsR)
-                lcl_FillCell(pMatSource, pResMat, col, row, col, row);
+                FillMatrixCell(pMatSource, pResMat, col, row, col, row);
             else
             {
                 if (bDouble.has_value())
@@ -9562,6 +9590,11 @@ void ScInterpreter::ScHorizontalOrVerticalStack(bool bHorizontal)
     SCSIZE nColumns = 0;
     SCSIZE nRows = 0;
     std::vector<ScMatrixRef> aResMatrix;
+    // A function argument takes one cell, and a stack of functions takes its own size. When an
+    // argument is a function, the result is a grid of functions, and the other arguments give the
+    // values of the cells without a function.
+    std::vector<FormulaCallableRef> aArgumentCallables;
+    bool bHasCallable = false;
     while (nGlobalError == FormulaError::NONE && nParamCount-- > 0)
     {
         if (IsMissing())
@@ -9570,18 +9603,35 @@ void ScInterpreter::ScHorizontalOrVerticalStack(bool bHorizontal)
             return;
         }
 
-        ScMatrixRef pRefMatrix = GetMatrix();
-        if (!pRefMatrix)
+        FormulaCallableRef pCallable;
+        ScMatrixRef pRefMatrix;
+        SCSIZE nC = 1;
+        SCSIZE nR = 1;
+        if (GetStackType() == svCallable)
         {
-            PushIllegalParameter();
-            return;
+            pCallable = GetCallable();
+            if (auto pArray = dynamic_cast<const ScCallableArray*>(pCallable.get()))
+            {
+                nC = pArray->GetColumns();
+                nR = pArray->GetRows();
+            }
+            bHasCallable = true;
+        }
+        else
+        {
+            pRefMatrix = GetMatrix();
+            if (!pRefMatrix)
+            {
+                PushIllegalParameter();
+                return;
+            }
+            pRefMatrix->GetDimensions(nC, nR);
         }
 
-        SCSIZE nC = 0, nR = 0;
-        pRefMatrix->GetDimensions(nC, nR);
         nColumns = bHorizontal ? nColumns + nC : std::max(nColumns, nC);
         nRows = bHorizontal ? std::max(nRows , nR) : nRows + nR;
         aResMatrix.emplace_back(pRefMatrix);
+        aArgumentCallables.push_back(pCallable);
     }
 
     // No result
@@ -9598,11 +9648,40 @@ void ScInterpreter::ScHorizontalOrVerticalStack(bool bHorizontal)
         return;
     }
 
-    SCSIZE nCount = 0;
-    for (const ScMatrixRef& rMatrix : aResMatrix)
+    std::vector<FormulaCallableRef> aCallables(bHasCallable ? nColumns * nRows : 0);
+    auto aCopyCell =
+        [&](size_t nArgument, SCSIZE nSourceColumn, SCSIZE nSourceRow, SCSIZE nColumn, SCSIZE nRow)
     {
-        SCSIZE nC = 0, nR = 0;
-        rMatrix->GetDimensions(nC, nR);
+        const FormulaCallableRef& pCallable = aArgumentCallables[nArgument];
+        if (!pCallable)
+        {
+            FillMatrixCell(aResMatrix[nArgument], pResMat, nSourceColumn, nSourceRow, nColumn,
+                           nRow);
+            return;
+        }
+        if (auto pArray = dynamic_cast<const ScCallableArray*>(pCallable.get()))
+        {
+            aCallables[nRow * nColumns + nColumn] = pArray->GetCallable(nSourceColumn, nSourceRow);
+            if (!aCallables[nRow * nColumns + nColumn])
+                FillMatrixCell(pArray->GetValues(), pResMat, nSourceColumn, nSourceRow, nColumn,
+                               nRow);
+        }
+        else
+            aCallables[nRow * nColumns + nColumn] = pCallable;
+    };
+
+    SCSIZE nCount = 0;
+    for (size_t nArgument = 0; nArgument < aResMatrix.size(); ++nArgument)
+    {
+        SCSIZE nC = 1, nR = 1;
+        if (aResMatrix[nArgument])
+            aResMatrix[nArgument]->GetDimensions(nC, nR);
+        else if (auto pArray
+                 = dynamic_cast<const ScCallableArray*>(aArgumentCallables[nArgument].get()))
+        {
+            nC = pArray->GetColumns();
+            nR = pArray->GetRows();
+        }
         if (bHorizontal)
         {
             for (SCSIZE col = 0; col < nC; ++col)
@@ -9610,7 +9689,7 @@ void ScInterpreter::ScHorizontalOrVerticalStack(bool bHorizontal)
                 for (SCSIZE row = 0; row < nRows; ++row)
                 {
                     if (row < nR)
-                        lcl_FillCell(rMatrix, pResMat, col, row, nCount, row);
+                        aCopyCell(nArgument, col, row, nCount, row);
                     else
                         pResMat->PutError(FormulaError::NotAvailable, nCount, row);
                 }
@@ -9624,7 +9703,7 @@ void ScInterpreter::ScHorizontalOrVerticalStack(bool bHorizontal)
                 for (SCSIZE col = 0; col < nColumns; ++col)
                 {
                     if (col < nC)
-                        lcl_FillCell(rMatrix, pResMat, col, row, col, nCount);
+                        aCopyCell(nArgument, col, row, col, nCount);
                     else
                         pResMat->PutError(FormulaError::NotAvailable, col, nCount);
                 }
@@ -9633,7 +9712,10 @@ void ScInterpreter::ScHorizontalOrVerticalStack(bool bHorizontal)
         }
     }
 
-    PushMatrix(pResMat);
+    if (bHasCallable)
+        PushCallable(new ScCallableArray(nColumns, nRows, std::move(aCallables), pResMat));
+    else
+        PushMatrix(pResMat);
 }
 
 void ScInterpreter::ScTake()
@@ -10123,9 +10205,9 @@ void ScInterpreter::ScToColOrRow(bool bCol)
     for (SCSIZE iPos = 0; iPos < aResPos.size(); ++iPos)
     {
         if (bCol)
-            lcl_FillCell(pMatSource, pResMat, aResPos[iPos].first, aResPos[iPos].second, 0, iPos);
+            FillMatrixCell(pMatSource, pResMat, aResPos[iPos].first, aResPos[iPos].second, 0, iPos);
         else
-            lcl_FillCell(pMatSource, pResMat, aResPos[iPos].first, aResPos[iPos].second, iPos, 0);
+            FillMatrixCell(pMatSource, pResMat, aResPos[iPos].first, aResPos[iPos].second, iPos, 0);
     }
 
     PushMatrix(pResMat);
@@ -10579,14 +10661,14 @@ void ScInterpreter::ScUnique()
         {
             for (SCSIZE col = 0; col < nsC; col++)
             {
-                lcl_FillCell(pMatSource, pResMat, col, aResPos[iPos].first, col, iPos);
+                FillMatrixCell(pMatSource, pResMat, col, aResPos[iPos].first, col, iPos);
             }
         }
         else
         {
             for (SCSIZE row = 0; row < nsR; row++)
             {
-                lcl_FillCell(pMatSource, pResMat, aResPos[iPos].first, row, iPos, row);
+                FillMatrixCell(pMatSource, pResMat, aResPos[iPos].first, row, iPos, row);
             }
         }
     }
@@ -11283,6 +11365,12 @@ void ScInterpreter::ScCall( FormulaCallableRef pCallable, const std::vector<Form
         aInt.SetLinkManager(&aNewLinkMgr);
 
         formula::StackVar aResultType = aInt.Interpret();
+
+        // A volatile function in the body makes the calling formula volatile from now on, as a
+        // volatile macro does.
+        if (aInt.GetVolatileType() != NOT_VOLATILE && meVolatileType == NOT_VOLATILE)
+            meVolatileType = VOLATILE_MACRO;
+
         formula::FormulaConstTokenRef xLambdaResult( aInt.GetResultToken() );
 
         if (aResultType == formula::svMatrixCell)
@@ -11692,7 +11780,7 @@ void ScInterpreter::ScWrapColsOrRows(bool bCols)
             SCSIZE nR = bCols ? row : col;
             if (iPos < aResPos.size())
             {
-                lcl_FillCell(pMatSource, pResMat, aResPos[iPos].first, aResPos[iPos].second, nC, nR);
+                FillMatrixCell(pMatSource, pResMat, aResPos[iPos].first, aResPos[iPos].second, nC, nR);
                 ++iPos;
             }
             else if (bDouble.has_value())
@@ -14209,7 +14297,7 @@ bool ScInterpreter::SearchMatrixForValue( VectorSearchArguments& vsa, const ScQu
 
                     case exactorS :
                     case exactorG :
-                        for (SCSIZE i = nMatCount - 1; i-- > 0; )
+                        for (SCSIZE i = nMatCount; i-- > 0; )
                         {
                             sal_Int32 result = lcl_CompareMatrix2Query( i, aMatAcc, rParam, rEntry, bMatchWholeCell );
                             if (result == 0)
@@ -14253,8 +14341,14 @@ bool ScInterpreter::SearchMatrixForValue( VectorSearchArguments& vsa, const ScQu
         case LookupSearchMode::BinaryAscending:
         case LookupSearchMode::BinaryDescending:
             {
-                // binary search for non-equality mode (the source data is sorted)
-                bool bAscOrder = (rEntry.eOp == SC_LESS_EQUAL);
+                // binary search (the source data is sorted)
+                const bool bAscOrder = vsa.eSearchMode == LookupSearchMode::BinaryAscending;
+                // Without an equal item the hit is the item before the value in the sort order,
+                // the item after it, or nothing when only an equal item counts.
+                const bool bItemBefore
+                    = rEntry.eOp == (bAscOrder ? SC_LESS_EQUAL : SC_GREATER_EQUAL);
+                const bool bItemAfter
+                    = rEntry.eOp == (bAscOrder ? SC_GREATER_EQUAL : SC_LESS_EQUAL);
                 SCSIZE nFirst = 0, nLast = nMatCount-1, nHitIndex = 0;
                 for (SCSIZE nLen = nLast-nFirst; nLen > 0; nLen = nLast-nFirst)
                 {
@@ -14262,8 +14356,17 @@ bool ScInterpreter::SearchMatrixForValue( VectorSearchArguments& vsa, const ScQu
                     sal_Int32 nCmp = lcl_CompareMatrix2Query( nMid, aMatAcc, rParam, rEntry, bMatchWholeCell);
                     if (nCmp == 0)
                     {
-                        // exact match.  find the last item with the same value.
-                        lcl_GetLastMatch( nMid, aMatAcc, nMatCount);
+                        // exact match. Of equal items XMATCH and XLOOKUP report the first one
+                        // in ascending data, as MSO does. Otherwise it is the last one.
+                        if (bAscOrder
+                            && (vsa.nSearchOpCode == ocXLookup || vsa.nSearchOpCode == ocXMatch))
+                            nMid = getFirstOfRun(nFirst, nMid, [&](SCSIZE nItem) {
+                                return lcl_CompareMatrix2Query(nItem, aMatAcc, rParam, rEntry,
+                                                               bMatchWholeCell)
+                                       == 0;
+                            });
+                        else
+                            lcl_GetLastMatch( nMid, aMatAcc, nMatCount);
                         vsa.nHitIndex = nMid+1;
                         return true;
                     }
@@ -14290,18 +14393,26 @@ bool ScInterpreter::SearchMatrixForValue( VectorSearchArguments& vsa, const ScQu
                             nFirst = nMid;
                     }
                 }
+                // nHitIndex is the first item after the value, if the last item is not before
+                // the value as well.
                 if (nHitIndex == nMatCount-1) // last item
                 {
                     sal_Int32 nCmp = lcl_CompareMatrix2Query( nHitIndex, aMatAcc, rParam, rEntry, bMatchWholeCell);
-                    if ((bAscOrder && nCmp <= 0) || (!bAscOrder && nCmp >= 0))
+                    const bool bLastIsBefore = bAscOrder ? nCmp < 0 : nCmp > 0;
+                    if (nCmp == 0 || (bItemBefore && bLastIsBefore))
                     {
                         // either the last item is an exact match or the real
                         // hit is beyond the last item.
                         vsa.nHitIndex = nHitIndex+1;
                         return true;
                     }
+                    if (bLastIsBefore)
+                        nHitIndex = nMatCount; // no item is after the value
                 }
-                vsa.nHitIndex = nHitIndex;
+                if (bItemBefore)
+                    vsa.nHitIndex = nHitIndex;
+                else if (bItemAfter && nHitIndex < nMatCount)
+                    vsa.nHitIndex = nHitIndex + 1;
             }
             break;
 
@@ -14343,7 +14454,13 @@ bool ScInterpreter::SearchRangeForValue( VectorSearchArguments& vsa, ScQueryPara
                 {
                     rParam.bByRow = false;
                     bool bBinarySearch = vsa.eSearchMode == LookupSearchMode::BinaryAscending || vsa.eSearchMode == LookupSearchMode::BinaryDescending;
-                    if (bBinarySearch && (vsa.nSearchOpCode == ocXLookup || vsa.nSearchOpCode == ocXMatch))
+                    // The sorted cache holds numbers or texts, so a search for an empty cell
+                    // reads the cells in their order.
+                    const ScQueryEntry::QueryType eType = rEntry.GetQueryItem().meType;
+                    const bool bSortable
+                        = eType == ScQueryEntry::ByValue || eType == ScQueryEntry::ByString;
+                    if (bBinarySearch && bSortable
+                        && (vsa.nSearchOpCode == ocXLookup || vsa.nSearchOpCode == ocXMatch))
                     {
                         ScQueryCellIteratorSortedCache aCellIter(mrDoc, mrContext, rParam.nTab, rParam, false, false);
                         // Advance Entry.nField in Iterator if column changed

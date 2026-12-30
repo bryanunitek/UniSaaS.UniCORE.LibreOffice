@@ -557,13 +557,11 @@ void Shape::addShape(
                     if (!officecfg::Office::Common::Filter::Microsoft::Import::SmartArtToShapes::get() && !bPowerPoint)
                         convertSmartArtToMetafile( rFilterBase );
                 }
-                // propagateDiagramHelper() already synced and cleared the font
-                // heights map via syncDiagramFontHeights().  Reset the filter's
-                // raw pointer so it cannot dangle if the Diagram is freed later.
+
                 rFilterBase.setDiagramFontHeights(nullptr);
             }
 
-            NamedShapePairs* pNamedShapePairs = rFilterBase.getDiagramFontHeights();
+            std::shared_ptr<NamedShapePairs> pNamedShapePairs = rFilterBase.getDiagramFontHeights();
             if (xShape.is() && pNamedShapePairs)
             {
                 auto itPairs = pNamedShapePairs->find(getInternalName());
@@ -1201,11 +1199,7 @@ lcl_getClipPolygon(CustomShapeProperties& rProperties, const awt::Rectangle& rSh
         // Combining them needs each path's own area first, which is that even-odd rule spelled out
         // as a boolean expression over its contours.
         auto contour = [](const basegfx::B2DPolyPolygon& rPath, sal_uInt32 nIndex)
-        {
-            // The operations below expect their operands oriented, which is what preparing does.
-            return basegfx::utils::prepareForPolygonOperation(
-                basegfx::B2DPolyPolygon(rPath.getB2DPolygon(nIndex)));
-        };
+        { return basegfx::B2DPolyPolygon(rPath.getB2DPolygon(nIndex)); };
 
         auto areaOf = [&contour](const basegfx::B2DPolyPolygon& rPath)
         {

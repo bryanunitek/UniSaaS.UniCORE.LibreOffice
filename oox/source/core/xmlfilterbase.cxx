@@ -170,6 +170,8 @@ const Sequence< beans::Pair< OUString, sal_Int32 > >& NamespaceIds()
             {u"http://schemas.microsoft.com/office/spreadsheetml/2019/namedsheetviews"_ustr, NMSP_xnsv},
             {u"http://schemas.microsoft.com/office/spreadsheetml/2018/threadedcomments"_ustr, NMSP_xthreaded},
             {u"http://schemas.microsoft.com/office/spreadsheetml/2017/dynamicarray"_ustr, NMSP_xda},
+            {u"http://schemas.microsoft.com/office/spreadsheetml/2017/richdata"_ustr, NMSP_xlrd},
+            {u"http://schemas.microsoft.com/office/spreadsheetml/2022/richvaluerel"_ustr, NMSP_xlrvr},
         };
     return SINGLETON;
 };
@@ -198,7 +200,7 @@ struct XmlFilterBaseImpl
     FastParser                     maFastParser;
     RelationsMap                   maRelationsMap;
     const NamespaceMap&            mrNamespaceMap;
-    NamedShapePairs* mpDiagramFontHeights = nullptr;
+    std::weak_ptr<NamedShapePairs> mpDiagramFontHeights;
     /// Package path of each linked chart data file in the GrabBag, and the path it is written to.
     std::unordered_map<OUString, OUString> maLinkedChartEmbeddings;
     /// Package paths reserved for parts of this export, in lowercase.
@@ -1133,12 +1135,16 @@ void XmlFilterBase::setMissingExtDrawing()
     mbMissingExtDrawing = true;
 }
 
-void XmlFilterBase::setDiagramFontHeights(NamedShapePairs* pDiagramFontHeights)
+void XmlFilterBase::setDiagramFontHeights(
+    const std::shared_ptr<NamedShapePairs>& pDiagramFontHeights)
 {
     mxImpl->mpDiagramFontHeights = pDiagramFontHeights;
 }
 
-NamedShapePairs* XmlFilterBase::getDiagramFontHeights() { return mxImpl->mpDiagramFontHeights; }
+std::shared_ptr<NamedShapePairs> XmlFilterBase::getDiagramFontHeights()
+{
+    return mxImpl->mpDiagramFontHeights.lock();
+}
 
 OUString XmlFilterBase::getNamespaceURL(sal_Int32 nNSID) const
 {

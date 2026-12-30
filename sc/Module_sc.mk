@@ -50,6 +50,7 @@ $(eval $(call gb_Module_add_check_targets,sc,\
 	$(if $(and $(filter $(COM),MSC),$(MERGELIBS)),, \
 		CppunitTest_sc_ucalc) \
 	CppunitTest_sc_ucalc_nanpayload \
+	CppunitTest_sc_ucalc_cellstore \
 	CppunitTest_sc_ucalc_condformat \
 	CppunitTest_sc_ucalc_copypaste \
 	CppunitTest_sc_ucalc_datatransformation \
@@ -94,6 +95,7 @@ $(eval $(call gb_Module_add_slowcheck_targets,sc, \
 	CppunitTest_sc_cond_format_merge \
 	CppunitTest_sc_copypaste \
 	CppunitTest_sc_html_export_test \
+	CppunitTest_sc_image_in_cell_import_export_test \
 	CppunitTest_sc_goal_seek_test \
 	CppunitTest_sc_macros_test \
 	CppunitTest_sc_new_cond_format_api \
@@ -137,10 +139,12 @@ endif
 ifneq ($(PLATFORMID),linux_x86)
 $(eval $(call gb_Module_add_slowcheck_targets,sc, \
 	CppunitTest_sc_functions_test_old \
-	CppunitTest_sc_database_functions_test \
 	CppunitTest_sc_array_functions_test \
 	CppunitTest_sc_addin_functions_test \
+	CppunitTest_sc_aggregation_functions_test \
+	CppunitTest_sc_database_functions_test \
 	CppunitTest_sc_datetime_functions_test \
+	CppunitTest_sc_dynamic_array_functions_test \
 	CppunitTest_sc_financial_functions_test \
 	CppunitTest_sc_information_functions_test \
 	CppunitTest_sc_lambda_functions_test \
@@ -149,7 +153,6 @@ $(eval $(call gb_Module_add_slowcheck_targets,sc, \
 	CppunitTest_sc_spreadsheet_functions_test \
 	CppunitTest_sc_statistical_functions_test \
 	CppunitTest_sc_text_functions_test \
-	CppunitTest_sc_dynamic_array_functions_test \
 	CppunitTest_sc_annotationobj \
 	CppunitTest_sc_annotationshapeobj \
 	CppunitTest_sc_annotationsobj \

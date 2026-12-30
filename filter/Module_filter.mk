@@ -23,6 +23,7 @@ $(eval $(call gb_Module_add_targets,filter,\
 	CustomTarget_svg \
 	CustomTarget_docbook \
 	Library_filterconfig \
+	Library_hwpx \
     Library_icg \
 	Library_msfilter \
 	Library_odfflatxml \
@@ -30,6 +31,7 @@ $(eval $(call gb_Module_add_targets,filter,\
 	Library_storagefd \
 	Library_svgfilter \
 	Library_graphicfilter \
+	Library_hwp3 \
 	Library_t602filter \
 	Library_textfd \
 	Library_xmlfa \
@@ -49,6 +51,8 @@ $(eval $(call gb_Module_add_l10n_targets,filter,\
 $(eval $(call gb_Module_add_check_targets,filter,\
     CppunitTest_filter_xslt \
     CppunitTest_filter_priority \
+    CppunitTest_hwp3_test_hwp3 \
+    CppunitTest_filter_hwpx \
     CppunitTest_filter_msfilter \
     CppunitTest_filter_textfilterdetect \
     CppunitTest_filter_pdf \
